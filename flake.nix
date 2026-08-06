@@ -14,6 +14,7 @@
       system = "x86_64-linux";
       inherit config;
     };
+    amigaos-retro-modern = pkgs.callPackage ./nix/packages/amigaos-retro-modern/default.nix { };
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
     gobm = pkgs.callPackage ./nix/packages/gobm/default.nix { };
     urbit = pkgs.callPackage ./nix/packages/urbit/default.nix { };
@@ -77,6 +78,7 @@
       milk-grub-theme = milk-grub-theme;
       gamemode-manager = gamemode-manager;
       amiga-classic-red = amiga-classic-red;
+      amigaos-retro-modern = amigaos-retro-modern;
     };
     apps.x86_64-linux = {
       how2 = {
@@ -239,6 +241,7 @@
       milk-grub-theme = milk-grub-theme;
       gamemode-manager = gamemode-manager;
       desktopancs = desktopancs;
+      amigaos-retro-modern = amigaos-retro-modern;
     };
   };
 }
