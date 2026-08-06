@@ -1,15 +1,20 @@
 {
   description = "Jonabron: Nix Channel Master Flake";
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
+    nixpkgs = {
+      url = "github:nixos/nixpkgs?ref=nixos-unstable";
+    };
   };
   outputs = inputs@{ self, nixpkgs, ... }:
   let
-    config = { allowUnfree = true; };
+    config = {
+      allowUnfree = true;
+    };
     pkgs = import nixpkgs {
       system = "x86_64-linux";
       inherit config;
     };
+    amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
     gobm = pkgs.callPackage ./nix/packages/gobm/default.nix { };
     urbit = pkgs.callPackage ./nix/packages/urbit/default.nix { };
     dangerousjungle-grub-theme = pkgs.callPackage ./nix/packages/dangerousjungle-grub-theme/default.nix { };
@@ -203,6 +208,7 @@
       };
     };
     overlays.default = final: prev: {
+      amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
       ratctl = ratctl;
       badwolf = badwolf;
