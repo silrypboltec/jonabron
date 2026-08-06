@@ -16,8 +16,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
+
     mkdir -p "$out/share/icons/AmigaOS Retro-Modern"
     cp -r $src/* "$out/share/icons/AmigaOS Retro-Modern"/
+
+    # Plasma Fix
+    cp $src/files/cursors/size_fdiag "$out/share/icons/AmigaOS Retro-Modern"/cursors/nw-resize 2>/dev/null || true
+    cp $src/files/cursors/size_fdiag "$out/share/icons/AmigaOS Retro-Modern"/cursors/se-resize 2>/dev/null || true
+    cp $src/files/cursors/size_bdiag "$out/share/icons/AmigaOS Retro-Modern"/cursors/ne-resize 2>/dev/null || true
+    cp $src/files/cursors/size_bdiag "$out/share/icons/AmigaOS Retro-Modern"/cursors/sw-resize 2>/dev/null || true
+    cp $src/files/cursors/default "$out/share/icons/AmigaOS Retro-Modern"/cursors/size-hor 2>/dev/null || true
+    cp $src/files/cursors/default "$out/share/icons/AmigaOS Retro-Modern"/cursors/size-ver 2>/dev/null || true
+    cp $src/files/cursors/openhand "$out/share/icons/AmigaOS Retro-Modern"/cursors/grab 2>/dev/null || true
+
     runHook postInstall
   '';
 
