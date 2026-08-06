@@ -76,6 +76,7 @@
       pybrowse = pybrowse;
       milk-grub-theme = milk-grub-theme;
       gamemode-manager = gamemode-manager;
+      amiga-classic-red = amiga-classic-red;
     };
     apps.x86_64-linux = {
       how2 = {
