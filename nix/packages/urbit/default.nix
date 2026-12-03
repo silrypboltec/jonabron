@@ -1,10 +1,10 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.stdenv.mkDerivation rec {
   pname = "urbit";
-  version = "4.3";
+  version = "4.6";
   src = pkgs.fetchzip {
     url = "https://github.com/urbit/vere/releases/download/vere-v${version}/linux-x86_64.tgz";
-    sha256 = "sha256-z8gUCnLfk6oRTO+wCbxmtQ8lga7eZhjGcqcnk+ORNLk=";
+    sha256 = "sha256-IhaUkOjGDJDND1OpbahwSkcPlQxTM4lBcCQks7Ml/jM=";
   };
 
   installPhase = ''
@@ -19,9 +19,13 @@ pkgs.stdenv.mkDerivation rec {
     platforms = [
       "x86_64-linux"
     ];
-    maintainers = [ maintainers.librepup ];
+    maintainers = [
+      maintainers.silrypboltec
+    ];
     license = licenses.mit;
-    sourceProvenance = with sourceTypes; [ binaryNativeCode ];
+    sourceProvenance = with sourceTypes; [
+      binaryNativeCode
+    ];
     mainProgram = "urbit";
   };
 }
