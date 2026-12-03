@@ -1,5 +1,5 @@
 # Jonabron Channel
-![Guix Banner](https://raw.githubusercontent.com/librepup/jonabron/refs/heads/master/guixBanner.jpg)
+![Guix Banner](https://raw.githubusercontent.com/silrypboltec/jonabron/refs/heads/master/guixBanner.jpg)
 
 # Usage/Installation
 
@@ -13,7 +13,7 @@ Add the **Jonabron** Channel as a Flake Input to your `/etc/nixos/flake.nix`, an
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
-    jonabron.url = "github:librepup/jonabron";
+    jonabron.url = "github:silrypboltec/jonabron";
   };
   outputs = inputs@{ self, nixpkgs, jonabron, ... }:
   let
@@ -51,7 +51,7 @@ Then rebuild your NixOS system with the command `doas nixos-rebuild switch --fla
 
 
 # Package List
-[![Nix Packages](https://raw.githubusercontent.com/librepup/jonabron/refs/heads/master/list.png)](https://github.com/librepup/jonabron/blob/master/list.md)
+[![Nix Packages](https://raw.githubusercontent.com/silrypboltec/jonabron/refs/heads/master/list.png)](https://github.com/silrypboltec/jonabron/blob/master/list.md)
 
 
 # GNU Guix
@@ -70,7 +70,7 @@ Add the **Jonabron** Channel to your Guix `channels.scm`, located at `~/.config/
  (channel
   (name 'jonabron)
   (branch "master")
-  (url "https://github.com/librepup/jonabron.git"))
+  (url "https://github.com/silrypboltec/jonabron.git"))
  ; ... your other Channels ...
 ))
 ```
