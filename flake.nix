@@ -18,6 +18,7 @@
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
     gobm = pkgs.callPackage ./nix/packages/gobm/default.nix { };
     urbit = pkgs.callPackage ./nix/packages/urbit/default.nix { };
+    sovbus = pkgs.callPackage ./nix/packages/urbit/sovbus.nix { };
     dangerousjungle-grub-theme = pkgs.callPackage ./nix/packages/dangerousjungle-grub-theme/default.nix { };
     milk-grub-theme = pkgs.callPackage ./nix/packages/milk-grub-theme/default.nix { };
     xptheme = pkgs.callPackage ./nix/packages/xptheme/default.nix { };
@@ -55,6 +56,8 @@
       ratctl-udevrules = ratctl-udevrules;
       gobm = gobm;
       urbit = urbit;
+      sovbus = sovbus;
+      urbit-sovbus = sovbus;
       dangerousjungle-grub-theme = dangerousjungle-grub-theme;
       xptheme = xptheme;
       winxp-icons = winxp-icons;
@@ -137,6 +140,14 @@
           mainProgram = "urbit";
         };
       };
+      sovbus = {
+        type = "app";
+        program = "${sovbus}/bin/sovbus";
+        meta = {
+          description = "Optimized Developer Build of Urbit: A clean slate OS for the 21st Century.";
+          mainProgram = "sovbus";
+        };
+      };
       notitg = {
         type = "app";
         program = "${notitg}/bin/notitg";
@@ -217,6 +228,8 @@
       badwolf = badwolf;
       gobm = gobm;
       urbit = urbit;
+      sovbus = sovbus;
+      urbit-sovbus = sovbus;
       notitg = notitg;
       dangerousjungle-grub-theme = dangerousjungle-grub-theme;
       xptheme = xptheme;
