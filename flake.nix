@@ -221,6 +221,10 @@
         };
       };
     };
+    nixosModules = {
+      urbit = import ./nix/modules/urbit.nix;
+      default = import ./nix/modules/urbit.nix;
+    };
     overlays.default = final: prev: {
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
