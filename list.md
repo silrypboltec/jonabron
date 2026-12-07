@@ -1,3 +1,5 @@
+# Modules
+ - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
  - arrowvortex: app: ArrowVortex Chart Editor for StepMania, osu!, (Not)ITG, and More!
  - badwolf: app: Minimalist and privacy-oriented WebKitGTK+ browser
