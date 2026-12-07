@@ -11,6 +11,12 @@ pkgs.stdenv.mkDerivation rec {
   installPhase = ''
     runHook preInstall
     install -Dm755 "$src" "$out/bin/sovbus"
+    cat <<EOF > $out/bin/sovrun
+#!/usr/bin/env bash
+
+$out/bin/sovbus --loom 33 --snap-time 25 "$@"
+EOF
+    chmod 755 "$out/bin/sovrun"
     runHook postInstall
   '';
 
