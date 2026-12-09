@@ -1,6 +1,8 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
+ - pallas: app: An event sourced, purely functional application platform.
+ - plowmob: app: NixOS Package Search and Interactive Try-Out Script.
  - arrowvortex: app: ArrowVortex Chart Editor for StepMania, osu!, (Not)ITG, and More!
  - badwolf: app: Minimalist and privacy-oriented WebKitGTK+ browser
  - desktopancs: app: A way to get Notifications from your iPhone to your Linux Machine using Bluetooth.
