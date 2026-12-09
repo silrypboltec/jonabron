@@ -18,6 +18,7 @@
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
     gobm = pkgs.callPackage ./nix/packages/gobm/default.nix { };
     urbit = pkgs.callPackage ./nix/packages/urbit/default.nix { };
+    urbit-sigil = pkgs.callPackage ./nix/packages/urbit-sigil/default.nix { };
     sovbus = pkgs.callPackage ./nix/packages/urbit/sovbus.nix { };
     dangerousjungle-grub-theme = pkgs.callPackage ./nix/packages/dangerousjungle-grub-theme/default.nix { };
     milk-grub-theme = pkgs.callPackage ./nix/packages/milk-grub-theme/default.nix { };
@@ -51,6 +52,7 @@
   in
   {
     packages.x86_64-linux = {
+      urbit-sigil = urbit-sigil;
       pallas = pallas;
       plowmob = plowmob;
       how2 = how2;
@@ -94,6 +96,14 @@
         meta = {
           description = "Interactive Nix Package Search and Try-Out Script";
           mainProgram = "plowmob";
+        };
+      };
+      urbit-sigil = {
+        type = "app";
+        program = "${urbit-sigil}/bin/urbit-sigil";
+        meta = {
+          description = "Generate Urbit sigils (galaxy/star/planet) as PNG, offline";
+          mainProgram = "urbit-sigil";
         };
       };
       pallas = {
@@ -253,6 +263,7 @@
       badwolf = badwolf;
       gobm = gobm;
       urbit = urbit;
+      urbit-sigil = urbit-sigil;
       sovbus = sovbus;
       urbit-sovbus = sovbus;
       notitg = notitg;
