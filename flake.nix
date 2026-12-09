@@ -46,9 +46,13 @@
     desktopancs = pkgs.callPackage ./nix/packages/desktopancs/default.nix { };
     badwolf = pkgs.callPackage ./nix/packages/badwolf/default.nix { };
     how2 = pkgs.callPackage ./nix/packages/how2/default.nix { };
+    plowmob = pkgs.callPackage ./nix/packages/plowmob/default.nix { };
+    pallas = pkgs.callPackage ./nix/packages/pallas/default.nix { };
   in
   {
     packages.x86_64-linux = {
+      pallas = pallas;
+      plowmob = plowmob;
       how2 = how2;
       badwolf = badwolf;
       desktopancs = desktopancs;
@@ -84,6 +88,22 @@
       amigaos-retro-modern = amigaos-retro-modern;
     };
     apps.x86_64-linux = {
+      plowmob = {
+        type = "app";
+        program = "${plowmob}/bin/plowmob";
+        meta = {
+          description = "Interactive Nix Package Search and Try-Out Script";
+          mainProgram = "plowmob";
+        };
+      };
+      pallas = {
+        type = "app";
+        program = "${pallas}/bin/pallas";
+        meta = {
+          description = "An event sourced, purely functional application platform.";
+          mainProgram = "pallas";
+        };
+      };
       how2 = {
         type = "app";
         program = "${how2}/bin/how2";
@@ -228,6 +248,7 @@
     overlays.default = final: prev: {
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
+      pallas = pallas;
       ratctl = ratctl;
       badwolf = badwolf;
       gobm = gobm;
@@ -247,6 +268,7 @@
       jonafonts = jonafonts;
       jonabar = jonabar;
       diinki-aero = diinki-aero;
+      plowmob = plowmob;
       windows-vista-theme = windows-vista-theme;
       revista = revista;
       windows-xp-theme = windows-xp-theme;
