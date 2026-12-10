@@ -14,6 +14,7 @@
       system = "x86_64-linux";
       inherit config;
     };
+    walletinfo = pkgs.callPackage ./nix/packages/walletinfo/default.nix { };
     amigaos-retro-modern = pkgs.callPackage ./nix/packages/amigaos-retro-modern/default.nix { };
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
     gobm = pkgs.callPackage ./nix/packages/gobm/default.nix { };
@@ -66,6 +67,7 @@
       sovbus = sovbus;
       urbit-sovbus = sovbus;
       dangerousjungle-grub-theme = dangerousjungle-grub-theme;
+      walletinfo = walletinfo;
       xptheme = xptheme;
       winxp-icons = winxp-icons;
       momoisay = momoisay;
@@ -98,6 +100,14 @@
         meta = {
           description = "Interactive Nix Package Search and Try-Out Script";
           mainProgram = "plowmob";
+        };
+      };
+      walletinfo = {
+        type = "app";
+        program = "${walletinfo}/bin/walletinfo";
+        meta = {
+          description = "Simple CLI Tool for Crypto Wallet Info";
+          mainProgram = "walletinfo";
         };
       };
       urbit-sigil = {
@@ -264,6 +274,7 @@
       ratctl = ratctl;
       badwolf = badwolf;
       gobm = gobm;
+      walletinfo = walletinfo;
       urbit = urbit;
       urbit-sigil = urbit-sigil;
       sovbus = sovbus;

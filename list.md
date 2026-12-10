@@ -1,6 +1,7 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
+ - walletinfo: app: Simple CLI Tool to get Crypto Wallet Info
  - urbit-sigil: app: Generate Urbit sigils (galaxy/star/planet) as PNG, offline
  - pallas: app: An event sourced, purely functional application platform.
  - plowmob: app: NixOS Package Search and Interactive Try-Out Script.
