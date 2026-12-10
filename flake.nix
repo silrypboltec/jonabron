@@ -30,6 +30,7 @@
     osu-lazer-appimage = pkgs.callPackage ./nix/packages/osu-lazer-appimage/default.nix { };
     gnutypewriter-font = pkgs.callPackage ./nix/packages/gnutypewriter-font/default.nix { };
     jonafonts = pkgs.callPackage ./nix/packages/jonafonts/default.nix { };
+    hunimal = pkgs.callPackage ./nix/packages/hunimal-font/default.nix { };
     jonabar = pkgs.callPackage ./nix/packages/jonabar/default.nix { jonafonts = jonafonts.all; };
     diinki-aero = pkgs.callPackage ./nix/packages/diinki-aero/default.nix { };
     windows-vista-theme = pkgs.callPackage ./nix/packages/windows-vista-theme/default.nix { };
@@ -73,6 +74,7 @@
       osu-lazer-appimage = osu-lazer-appimage;
       gnutypewriter-font = gnutypewriter-font;
       jonafonts = jonafonts;
+      hunimal = hunimal;
       jonabar = jonabar;
       diinki-aero = diinki-aero;
       windows-vista-theme = windows-vista-theme;
@@ -277,6 +279,7 @@
       gnutypewriter-font = gnutypewriter-font;
       how2 = how2;
       jonafonts = jonafonts;
+      hunimal = hunimal;
       jonabar = jonabar;
       diinki-aero = diinki-aero;
       plowmob = plowmob;
