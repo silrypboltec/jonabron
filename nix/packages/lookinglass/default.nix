@@ -19,17 +19,23 @@
 let
   inherit (pkgs) lib;
 in
-pkgs.stdenvNoCC.mkDerivation {
+pkgs.buildNpmPackage {
   pname = "lookinglass";
-  version = "0.1.1";
+  version = "0.1.2";
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
       ./package.json
+      ./package-lock.json
+      ./vite.config.js
       ./src
+      ./ui
       ./test
     ];
   };
+  # The React UI (ui/) is built with Vite into dist/; Electron comes from nixpkgs.
+  npmDepsHash = "sha256-cHIt257xtz7/HH6HgcejNzHEhXkMwr7tna4LENv3Zrk=";
+  dontNpmInstall = true;
   nativeBuildInputs = with pkgs; [
     makeWrapper
     copyDesktopItems
@@ -46,11 +52,11 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p $out/share/lookinglass
-    cp -r package.json src $out/share/lookinglass/
+    cp -r package.json src dist $out/share/lookinglass/
     cp ${./urbitapps.md} $out/share/lookinglass/urbitapps.md
     makeWrapper ${lib.getExe pkgs.electron} $out/bin/lookinglass \
       --unset LD_LIBRARY_PATH \
-      --suffix PATH : ${pkgs.bash}/bin \
+      --suffix PATH : ${lib.makeBinPath [ pkgs.bash pkgs.util-linux ]} \
       --set-default LOOKINGLASS_SOVBUS ${sovbus}/bin/sovbus \
       --add-flags $out/share/lookinglass
     runHook postInstall

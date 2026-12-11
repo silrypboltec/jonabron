@@ -11,10 +11,18 @@ contextBridge.exposeInMainWorld('lookinglass', {
   pending: () => ipcRenderer.invoke('unchained:pending'),
   attach: (port) => ipcRenderer.invoke('ship:attach', port),
   jumpstart: (name, file) => ipcRenderer.invoke('ship:jumpstart', name, file ? webUtils.getPathForFile(file) : ''),
-  boot: (name, port) => ipcRenderer.invoke('ship:boot', name, port),
+  boot: (name, port, ames) => ipcRenderer.invoke('ship:boot', name, port, ames),
   running: () => ipcRenderer.invoke('ship:running'),
   piers: () => ipcRenderer.invoke('ship:piers'),
   progress: () => ipcRenderer.invoke('ship:progress'),
   authenticate: () => ipcRenderer.invoke('ship:authenticate'),
+  termOpen: (ship) => ipcRenderer.invoke('term:open', ship),
+  termClose: () => ipcRenderer.invoke('term:close'),
+  termInput: (data) => ipcRenderer.send('term:input', data),
+  onTermData: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('term:data', handler);
+    return () => ipcRenderer.removeListener('term:data', handler);
+  },
   shutdown: () => ipcRenderer.invoke('ship:shutdown'),
 });

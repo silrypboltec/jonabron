@@ -103,33 +103,43 @@ function listPiers(shipsDir = dirs().ships) {
   return names.filter((n) => fs.existsSync(path.join(shipsDir, n, '.urb'))).sort();
 }
 
-// Ships started by lookinglass: { "<pier>": port }, kept in <root>/running.json.
+// Ships started by lookinglass: { "<pier>": { port, ames, started, pid } }, kept in <root>/running.json.
+// (Older files stored just the port.)
 const runningFile = (root) => path.join(root, 'running.json');
 
 function readRunning(root) {
   try {
     const data = JSON.parse(fs.readFileSync(runningFile(root), 'utf8'));
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).map(([pier, v]) => [pier, v && typeof v === 'object' ? v : { port: v }]));
   } catch { return {}; }
 }
 
-function recordRunning(root, pier, port) {
+// pid is the ship's terminal host: while it lives the ship is still booting or running.
+function recordRunning(root, pier, port, ames = DEFAULT_AMES_PORT, started = Date.now(), pid) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(runningFile(root), `${JSON.stringify({ ...readRunning(root), [pier]: port })}\n`);
+  const entry = { port, ames, started, pid };
+  fs.writeFileSync(runningFile(root), `${JSON.stringify({ ...readRunning(root), [pier]: entry })}\n`);
 }
 
-// Recorded ships that still answer on their port as that ship; the rest are forgotten.
+// Recorded ships that answer on their port right now. A ship that is silent
+// (still booting, or busy) is only left out of the list for now; it is forgotten
+// only once its process is gone.
 async function runningShips(root, probe = probeUrbit) {
   const recorded = readRunning(root);
-  const alive = {};
-  const found = (await Promise.all(Object.entries(recorded).map(async ([pier, port]) => {
-    const ship = parsePort(port) && (await probe(port, 1500));
-    if (ship !== `~${pier}`) return null;
-    alive[pier] = port;
-    return { name: ship, pier, port };
+  const dead = [];
+  const found = (await Promise.all(Object.entries(recorded).map(async ([pier, entry]) => {
+    const { port, ames, started, pid } = entry;
+    const ship = parsePort(port) && (await probe(port, 3000));
+    if (ship) return { name: ship, pier, port, ames, started };
+    if (pid && !isAlive(pid)) dead.push([pier, pid]);
+    return null;
   }))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-  if (Object.keys(alive).length !== Object.keys(recorded).length) {
-    try { fs.writeFileSync(runningFile(root), `${JSON.stringify(alive)}\n`); } catch { /* read-only: harmless */ }
+  if (dead.length) {
+    // Re-read: a ship may have been recorded while we were probing.
+    const now = readRunning(root);
+    for (const [pier, pid] of dead) if (now[pier]?.pid === pid) delete now[pier];
+    try { fs.writeFileSync(runningFile(root), `${JSON.stringify(now)}\n`); } catch { /* read-only: harmless */ }
   }
   return found;
 }
@@ -143,31 +153,51 @@ function installKey(source, d = dirs()) {
   return dest;
 }
 
-// -t: sovbus refuses to start without a terminal otherwise.
+// Ships run on a pseudo-terminal (see launchTerminal), so no -t.
 const jumpstartArgs = (port, name, keyFile) =>
-  ['--http-port', String(port), '-t', '-w', name, '-k', keyFile];
+  ['--http-port', String(port), '-w', name, '-k', keyFile];
 
-const bootArgs = (port, pier) =>
-  ['--http-port', String(port), '--ames-port', '34343', '--loom', '33', '--snap-time', '25', '-t', pier];
+const DEFAULT_AMES_PORT = 34343;
+
+const bootArgs = (port, pier, ames = DEFAULT_AMES_PORT) =>
+  ['--http-port', String(port), '--ames-port', String(ames), '--loom', '33', '--snap-time', '25', pier];
 
 // Electron leaks its sockets and lock files to children; close them so a
 // long-running ship doesn't hold them after lookinglass exits.
 const CLOSE_FDS = 'for f in /proc/self/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ]; then exec {n}>&-; fi; done 2>/dev/null; exec "$0" "$@"';
 
 // Detached, so the ship keeps running after lookinglass is closed.
-function launch(binary, args, cwd, logFile) {
+function launch(binary, args, cwd, logFile, env) {
   const log = fs.openSync(logFile, 'w', 0o600);
-  const child = spawn('bash', ['-c', CLOSE_FDS, binary, ...args], { cwd, detached: true, stdio: ['ignore', log, log] });
+  const child = spawn('bash', ['-c', CLOSE_FDS, binary, ...args], {
+    cwd, detached: true, stdio: ['ignore', log, log], ...(env && { env: { ...process.env, ...env } }),
+  });
   fs.closeSync(log);
   child.unref();
   return child;
 }
 
+// Where a ship's terminal can be reached (see launchTerminal).
+const termSocket = (root, pier) => path.join(root, 'term', `${pier}.sock`);
+
+// Like launch, but the ship gets a terminal that lookinglass can connect to
+// (and reconnect to after a restart). Its output still goes to logFile.
+function launchTerminal(binary, args, d, pier, logFile) {
+  const sock = termSocket(d.root, pier);
+  fs.mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
+  const hostLog = path.join(d.logs, `${pier}.host.log`);
+  const host = [path.join(__dirname, 'ptyhost.js'), sock, logFile, d.ships, binary, ...args];
+  return launch(process.execPath, host, d.ships, hostLog, { ELECTRON_RUN_AS_NODE: '1' });
+}
+
+// The log holds terminal escape codes once the ship is up; show it as plain text.
+const plain = (text) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\r/g, '');
+
 function tail(file, lines = 12) {
-  try { return fs.readFileSync(file, 'utf8').trimEnd().split('\n').slice(-lines).join('\n'); } catch { return ''; }
+  try { return plain(fs.readFileSync(file, 'utf8')).trimEnd().split('\n').slice(-lines).join('\n'); } catch { return ''; }
 }
 
 module.exports = {
-  dirs, ensureDirs, isPlanetName, parsePort, recordRunning, runningShips, probeUrbit, portInUse, findListenerPid,
+  dirs, ensureDirs, isPlanetName, parsePort, termSocket, launchTerminal, DEFAULT_AMES_PORT, recordRunning, runningShips, probeUrbit, portInUse, findListenerPid,
   shutdown, listPiers, installKey, jumpstartArgs, bootArgs, launch, tail,
 };

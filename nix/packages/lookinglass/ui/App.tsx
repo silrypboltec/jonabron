@@ -1,0 +1,547 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
+import { Terminal } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import { EvaShell } from '@/components/evangelion/shell';
+import { EvaProgress } from '@/components/evangelion/progress';
+import { EvaCountdownDigits } from '@/components/evangelion/seven-seg';
+import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
+import { EvaStatTile, EvaStatusPlate, type EvaStatusTone } from '@/components/evangelion/sync';
+import { Button, Center, Err, Field, Input, Title } from './ui';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const lg: any = (window as any).lookinglass;
+
+type View = 'menu' | 'attach' | 'jumpstart' | 'boot' | 'starting' | 'apps' | 'terminal';
+type AppInfo = { name: string; url: string; state: string; code?: number };
+type Ship = { name: string; pier: string; port: number; ames?: number; started?: number };
+type Check = { apps?: AppInfo[]; file?: string; port?: number; ship?: string | null; error?: string };
+
+const LABELS: Record<string, string> = {
+  up: 'running', login: 'login required', missing: 'not found', error: 'server error', offline: 'offline',
+};
+const TONES: Record<string, EvaStatusTone> = { up: 'ok', login: 'warn', missing: 'alert', error: 'alert', offline: 'neutral' };
+const PORT_MESSAGE = 'Enter a port number between 1 and 65535.';
+
+export function App() {
+  const [view, setView] = useState<View>('menu');
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const viewRef = useRef<View>('menu');
+
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const [check, setCheck] = useState<Check | null>(null); // null: still checking
+  const [ships, setShips] = useState<Ship[]>([]); // ships lookinglass started that are still running
+  const [termShip, setTermShip] = useState('');
+  const [stealth, setStealth] = useState(false);
+  const [shuttingDown, setShuttingDown] = useState(false);
+  const [start, setStart] = useState({ title: 'Starting ship…', output: '', error: '' });
+  const polling = useRef(false);
+
+  const refresh = useCallback(async () => {
+    if (viewRef.current !== 'apps') return;
+    const [result, running] = await Promise.all([lg.check(), lg.running()]);
+    setCheck(result);
+    setShips(running.ships || []);
+  }, []);
+
+  const go = useCallback((next: View) => {
+    viewRef.current = next;
+    setView(next);
+    setError('');
+    setNote('');
+    if (next === 'apps') { setCheck(null); refresh(); }
+  }, [refresh]);
+
+  // Says why the window opened when `--unchained` needs a ship or a login first.
+  useEffect(() => {
+    const poll = async () => setWaiting((await lg.pending()).names || []);
+    poll();
+    const id = setInterval(poll, 1500);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    lg.getStealth().then(({ on }: { on: boolean }) => setStealth(on));
+    window.addEventListener('focus', refresh); // picks up a fresh login or an edited list
+    const id = setInterval(refresh, 30000);
+    return () => { window.removeEventListener('focus', refresh); clearInterval(id); };
+  }, [refresh]);
+
+  async function started(result: { error?: string }) {
+    if (result.error) return setError(result.error);
+    go('starting');
+    setStart({ title: 'Starting ship…', output: '', error: '' });
+    if (polling.current) return;
+    polling.current = true;
+    for (;;) {
+      const p = await lg.progress();
+      if (p.ship) { go('apps'); break; }
+      if (p.error) {
+        setStart({
+          title: 'Ship did not start',
+          output: p.output || '',
+          error: p.log ? `${p.error} Full log: ${p.log}` : p.error,
+        });
+        break;
+      }
+      setStart((s) => ({ ...s, output: p.output || '' }));
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    polling.current = false;
+  }
+
+  async function shutdown() {
+    setShuttingDown(true);
+    const { error: err, cancelled } = await lg.shutdown();
+    setShuttingDown(false);
+    if (err) setError(err);
+    else if (!cancelled) go('menu');
+  }
+
+  return (
+    <EvaShell theme="original">
+      <main className="flex-1 p-5">
+        {view === 'menu' && <Menu go={go} waiting={waiting} />}
+        {view === 'attach' && <Attach go={go} error={error} setError={setError} />}
+        {view === 'jumpstart' && <Jumpstart go={go} error={error} setError={setError} started={started} />}
+        {view === 'boot' && <Boot go={go} error={error} setError={setError} started={started} />}
+        {view === 'starting' && <Starting go={go} start={start} />}
+        {view === 'terminal' && <TerminalView go={go} ship={termShip} />}
+        {view === 'apps' && (
+          <Apps
+            go={go} openTerminal={(ship) => { setTermShip(ship); go('terminal'); }} ships={ships} check={check} setCheck={setCheck} refresh={refresh} error={error} setError={setError}
+            note={note} setNote={setNote} stealth={stealth} setStealth={setStealth}
+            shuttingDown={shuttingDown} shutdown={shutdown}
+          />
+        )}
+      </main>
+    </EvaShell>
+  );
+}
+
+type Nav = { go: (v: View) => void };
+type Errors = { error: string; setError: (m: string) => void };
+type Started = { started: (r: { error?: string }) => void };
+
+function Menu({ go, waiting }: Nav & { waiting: string[] }) {
+  return (
+    <Center>
+      <Title>lookinglass</Title>
+      {waiting.length > 0 && (
+        <p className="m-0 text-center text-(--eu-muted) font-(family-name:--eva-mono)">
+          To open {waiting.join(', ')}: Attach, Jumpstart or Boot, then log in.
+        </p>
+      )}
+      {(['attach', 'jumpstart', 'boot'] as const).map((v) => (
+        <Button key={v} variant="primary" className="w-[220px] !p-3.5 !text-base" onClick={() => go(v)}>{v}</Button>
+      ))}
+    </Center>
+  );
+}
+
+function Attach({ go, error, setError }: Nav & Errors) {
+  const [port, setPort] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const [ships, setShips] = useState<{ name: string; port: number }[]>([]);
+
+  // Ships that lookinglass started and that are still running.
+  useEffect(() => { lg.running().then((r: any) => setShips(r.ships || [])); }, []);
+
+  async function attach(text: string) {
+    setError('');
+    const { error: err } = await lg.attach(text);
+    if (!err) return go('apps');
+    setError(err);
+    input.current?.select();
+  }
+
+  return (
+    <Center>
+      <Title>Attach</Title>
+      <form className="flex w-80 flex-col gap-2.5" onSubmit={(e: FormEvent) => { e.preventDefault(); attach(port); }}>
+        <Field label="Port of your running Urbit" htmlFor="port">
+          <Input id="port" ref={input} inputMode="numeric" placeholder="8080" required value={port}
+            onChange={(e) => setPort(e.target.value)} />
+        </Field>
+        <Button variant="primary" type="submit">Attach</Button>
+        <Button onClick={() => go('menu')}>Back</Button>
+      </form>
+      <div className="flex w-80 flex-col gap-2.5">
+        {ships.map(({ name, port: p }) => (
+          <Button key={name} onClick={() => attach(String(p))}>{name} — port {p}</Button>
+        ))}
+      </div>
+      <Err>{error}</Err>
+    </Center>
+  );
+}
+
+function Jumpstart({ go, error, setError, started }: Nav & Errors & Started) {
+  const [planet, setPlanet] = useState('');
+  const [file, setFile] = useState<File | undefined>();
+  return (
+    <Center>
+      <Title>Jumpstart</Title>
+      <form
+        className="flex w-80 flex-col gap-2.5"
+        onSubmit={async (e: FormEvent) => {
+          e.preventDefault();
+          setError('');
+          started(await lg.jumpstart(planet.trim(), file));
+        }}
+      >
+        <Field label="Planet name" htmlFor="planet">
+          <Input id="planet" placeholder="~nolrus-binzod" pattern="~[a-z]{6}-[a-z]{6}" title="Like ~nolrus-binzod"
+            spellCheck={false} required value={planet} onChange={(e) => setPlanet(e.target.value)} />
+        </Field>
+        <Field label="Key file" htmlFor="key">
+          <Input id="key" type="file" accept=".key" required onChange={(e) => setFile(e.target.files?.[0])} />
+        </Field>
+        <Button variant="primary" type="submit">Launch</Button>
+        <Button onClick={() => go('menu')}>Back</Button>
+      </form>
+      <Err>{error}</Err>
+    </Center>
+  );
+}
+
+function PortInput({ value, onChange, label, placeholder, ref }: {
+  value: string; onChange: (v: string) => void; label: string; placeholder: string; ref?: Ref<HTMLInputElement>;
+}) {
+  return (
+    <Input
+      ref={ref} className="!w-[76px]" placeholder={placeholder} inputMode="numeric" maxLength={5} value={value}
+      aria-label={label} title={`${label} (1-65535); empty uses the default`}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} // digits only
+    />
+  );
+}
+
+const validPort = (text: string) => !text || (Number(text) >= 1 && Number(text) <= 65535);
+
+function PierRow({ name, setError, started }: { name: string } & Pick<Errors, 'setError'> & Started) {
+  const [port, setPort] = useState('');
+  const [ames, setAmes] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const amesInput = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex gap-2">
+      <Button
+        className="flex-1"
+        onClick={async () => {
+          setError('');
+          const bad = !validPort(port) ? input : !validPort(ames) ? amesInput : null;
+          if (bad) {
+            setError(PORT_MESSAGE);
+            return bad.current?.select();
+          }
+          started(await lg.boot(name, port, ames));
+        }}
+      >
+        {name}
+      </Button>
+      <PortInput ref={input} value={port} onChange={setPort} placeholder="8080" label={`HTTP port for ${name}`} />
+      <PortInput ref={amesInput} value={ames} onChange={setAmes} placeholder="34343" label={`Ames port for ${name}`} />
+    </div>
+  );
+}
+
+function Boot({ go, error, setError, started }: Nav & Errors & Started) {
+  const [piers, setPiers] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    lg.piers().then(({ piers: list = [], dir, error: err }: any) => {
+      setPiers(list);
+      if (err) setLoadError(err);
+      else if (!list.length) setLoadError(`No piers in ${dir}. Use Jumpstart to create one.`);
+    });
+  }, []);
+  return (
+    <Center>
+      <Title>Boot</Title>
+      <div className="flex w-[420px] flex-col gap-2.5">
+        {piers.map((name) => <PierRow key={name} name={name} setError={setError} started={started} />)}
+      </div>
+      <Err>{error || loadError}</Err>
+      <Button onClick={() => go('menu')}>Back</Button>
+    </Center>
+  );
+}
+
+function Starting({ go, start }: Nav & { start: { title: string; output: string; error: string } }) {
+  return (
+    <Center>
+      <Title>{start.title}</Title>
+      <p className="m-0 text-(--eu-muted) font-(family-name:--eva-mono)">This can take several minutes on first boot.</p>
+      {!start.error && <EvaProgress indeterminate aria-label="Starting ship" className="w-80" />}
+      <Err>{start.error}</Err>
+      <pre className="m-0 max-h-[300px] w-full max-w-[660px] overflow-auto border border-(--eu-border-soft) bg-(--eu-surface) p-2 text-xs whitespace-pre-wrap text-(--eu-ink) font-(family-name:--eva-mono)">
+        {start.output}
+      </pre>
+      <Button onClick={() => go('menu')}>Back to menu</Button>
+    </Center>
+  );
+}
+
+type AppsProps = Nav & Errors & {
+  openTerminal: (ship: string) => void; ships: Ship[]; check: Check | null; setCheck: (f: (c: Check | null) => Check | null) => void; refresh: () => void;
+  note: string; setNote: (n: string) => void; stealth: boolean; setStealth: (on: boolean) => void;
+  shuttingDown: boolean; shutdown: () => void;
+};
+
+function Apps(p: AppsProps) {
+  const { go, openTerminal, ships, check, setCheck, refresh, error, setError, note, setNote, stealth, setStealth } = p;
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [addName, setAddName] = useState('');
+  const [addUrl, setAddUrl] = useState('');
+  const [ctx, setCtx] = useState<{ x: number; y: number; app: AppInfo } | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  // Any click or Escape dismisses the right-click menu.
+  useEffect(() => {
+    const close = () => setCtx(null);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', key); };
+  }, []);
+
+  const toggleAdd = (open: boolean) => {
+    setAdding(open);
+    setAddName('');
+    setAddUrl('');
+    setError('');
+    if (open) setTimeout(() => nameInput.current?.focus());
+  };
+
+  const selected = ships.find((s) => s.port === check?.port);
+
+  // Switching ship re-points every app (and closes the open app windows).
+  async function switchShip(port: string) {
+    setError('');
+    const { error: err } = await lg.attach(port);
+    if (err) return setError(err);
+    setCheck(null);
+    refresh();
+  }
+
+  const apps = check?.apps ?? [];
+  const count = (s: string) => apps.filter((a) => a.state === s).length;
+  const shown = apps.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <section className="pb-16">
+      <header className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Title>lookinglass</Title>
+          {ships.length > 1 && (
+            <Select
+              items={ships.map((s) => ({ value: String(s.port), label: `${s.name} — port ${s.port}` }))}
+              value={selected ? String(selected.port) : undefined}
+              onValueChange={(v: string) => switchShip(v)}
+              placeholder="Select a ship"
+            >
+              <SelectTrigger className="eu-select-trigger !w-auto min-w-[220px] gap-3" aria-label="Ship">
+                <SelectValue />
+                <span aria-hidden>▾</span>
+              </SelectTrigger>
+              <SelectContent className="eu-select-content">
+                <SelectList className="eu-select-list">
+                  {ships.map((s) => (
+                    <SelectItem key={s.pier} value={String(s.port)} className="eu-select-item">
+                      {s.name} — port {s.port}
+                    </SelectItem>
+                  ))}
+                </SelectList>
+              </SelectContent>
+            </Select>
+          )}
+          {selected?.started && <Uptime started={selected.started} />}
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={() => go('menu')}>Menu</Button>
+          <Button onClick={refresh}>Refresh</Button>
+          <Button onClick={() => lg.authenticate()}>Authenticate</Button>
+        </div>
+      </header>
+
+      {!check ? (
+        <p className="m-0 mb-3 text-(--eu-muted) font-(family-name:--eva-mono)">Checking…</p>
+      ) : check.error ? (
+        <p className="m-0 mb-3 text-(--eu-muted) font-(family-name:--eva-mono)">Cannot read app list: {check.error}</p>
+      ) : (
+        <div className="mb-3">
+          <div className="grid grid-cols-2 gap-2 border border-(--eu-border-soft) bg-(--eu-surface) sm:grid-cols-4">
+            {check.ship ? (
+              <button type="button" className="cursor-pointer text-left hover:bg-(--eu-surface-2)"
+                title="Open this ship's terminal (run +code there to log in)" onClick={() => openTerminal(selected?.pier ?? check.ship!)}>
+                <EvaStatTile label="SHIP" value={check.ship} tone="ok" caption="open terminal ▸" />
+              </button>
+            ) : (
+              <EvaStatTile label="SHIP" value="No Urbit" tone="warn" caption="" />
+            )}
+            <EvaStatTile label="PORT" value={check.port} caption="" />
+            <EvaStatTile label="APPS" value={apps.length} caption={`${count('up')} running`} />
+            <EvaStatTile label="LOGIN" value={count('login')} tone={count('login') ? 'warn' : 'default'}
+              caption={count('login') ? 'press Authenticate' : 'none needed'} />
+          </div>
+          <p className="m-0 mt-1 text-xs text-(--eu-muted) font-(family-name:--eva-mono)">
+            {apps.length} apps from {check.file} — {count('up')} running, {count('login')} need login
+            {count('login') ? ' (press Authenticate to log in)' : ''}
+          </p>
+        </div>
+      )}
+
+      <p role="status" className="m-0 mb-2 text-(--eu-mint) empty:hidden font-(family-name:--eva-mono)">{note}</p>
+
+      <div className="mb-3 flex gap-2">
+        <Input className="flex-1" type="search" placeholder="Search apps" aria-label="Search apps" spellCheck={false}
+          value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Button title="Add an app" aria-label="Add an app" onClick={() => toggleAdd(!adding)}>+</Button>
+      </div>
+
+      {adding && (
+        <form
+          className="mb-3 flex flex-wrap gap-2"
+          onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            setError('');
+            const { error: err } = await lg.add(addName.trim(), addUrl);
+            if (err) return setError(err);
+            toggleAdd(false);
+            refresh();
+          }}
+        >
+          <Input ref={nameInput} className="min-w-[150px] flex-1" placeholder="Name" aria-label="Name"
+            pattern="[A-Za-z0-9\-]+" title="Letters, numbers and dashes" spellCheck={false} required
+            value={addName} onChange={(e) => setAddName(e.target.value)} />
+          <Input className="min-w-[150px] flex-1" placeholder="URL, e.g. /apps/graph-viz" aria-label="URL"
+            spellCheck={false} required value={addUrl} onChange={(e) => setAddUrl(e.target.value)} />
+          <Button variant="primary" type="submit">Add</Button>
+          <Button onClick={() => toggleAdd(false)}>Cancel</Button>
+        </form>
+      )}
+
+      <Err>{error}</Err>
+
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
+        {shown.map((a) => (
+          <button
+            key={a.name + a.url}
+            type="button"
+            title={a.url}
+            className={`flex cursor-pointer flex-col items-start gap-2 border-2 border-(--eu-border-soft) bg-(--eu-surface) p-3 text-left text-(--eu-ink) hover:border-(--eu-accent) ${
+              a.state === 'missing' || a.state === 'offline' ? 'opacity-55' : ''
+            }`}
+            onClick={() => lg.open(a.name)}
+            onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, app: a }); }}
+          >
+            <b className="text-base tracking-wide font-(family-name:--eva-telop)">{a.name}</b>
+            <EvaStatusPlate tone={TONES[a.state] ?? 'neutral'} live={false}
+              label={(LABELS[a.state] ?? a.state) + (a.code ? ` (${a.code})` : '')} />
+          </button>
+        ))}
+      </div>
+
+      {ctx && (
+        <div className="fixed z-10 flex flex-col gap-1 border-2 border-(--eu-accent) bg-(--eu-surface) p-1"
+          style={{ left: ctx.x, top: ctx.y }}>
+          <Button
+            onClick={async () => {
+              const { error: err } = await lg.remove(ctx.app.name, ctx.app.url);
+              if (err) return setError(err);
+              setCheck((c) => c && { ...c, apps: c.apps?.filter((a) => a !== ctx.app) });
+              refresh();
+            }}
+          >
+            Delete
+          </Button>
+          <Button
+            onClick={async () => {
+              setError('');
+              const { command, error: err } = await lg.unchain(ctx.app.name, ctx.app.url);
+              if (err) return setError(err);
+              setNote(`Unchained. Launch it with: ${command}`);
+            }}
+          >
+            Unchain
+          </Button>
+        </div>
+      )}
+
+      <label className="eu-switch-row fixed bottom-5 left-5 !w-auto !gap-3" title="Hide this window while an app is open">
+        <span className="eu-field-label">Stealth</span>
+        <button
+          type="button" role="switch" aria-checked={stealth} aria-label="Stealth" className="eu-switch"
+          onClick={() => { setStealth(!stealth); lg.setStealth(!stealth); }}
+        >
+          <span className="eu-switch-thumb" />
+        </button>
+      </label>
+      <Button variant="emergency" className="fixed right-5 bottom-5" disabled={p.shuttingDown} onClick={p.shutdown}>
+        Shutdown
+      </Button>
+    </section>
+  );
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+// Time since the ship was booted, in the EVA-UI countdown style. The digits are one
+// number then two pairs, so it reads H:MM:SS under 10 hours and D:HH:MM after (capped at 9:23:59).
+export function uptimeParts(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  if (total < 10 * 3600) return { unit: 'H:MM:SS', a: Math.floor(total / 3600), b: Math.floor(total / 60) % 60, c: total % 60 };
+  const mins = Math.min(Math.floor(total / 60), 9 * 1440 + 23 * 60 + 59);
+  return { unit: 'D:HH:MM', a: Math.floor(mins / 1440), b: Math.floor(mins / 60) % 24, c: mins % 60 };
+}
+
+function Uptime({ started }: { started: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [started]);
+  const { unit, a, b, c } = uptimeParts(now - started);
+  return (
+    <div className="eu-countdown-chassis w-[190px]" title="Time since this ship was booted">
+      <div className="eu-cd-beam-top !h-1.5" />
+      <div className="px-2 pt-1 pb-1.5">
+        <div className="eu-cd-head"><span className="eu-cd-en">UPTIME {unit}</span></div>
+        <EvaCountdownDigits className="eu-cd-svg !h-[44px]" mins={String(a)} secs={two(b)} centis={two(c)} />
+      </div>
+    </div>
+  );
+}
+
+// The ship's own terminal (the dojo), kept alive by ptyhost.js. Fixed 90x30 to match the pty.
+function TerminalView({ go, ship }: Nav & { ship: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const term = new Terminal({
+      cols: 90, rows: 30, cursorBlink: true, fontSize: 12, fontFamily: '"Share Tech Mono", monospace',
+      theme: { background: '#060405', foreground: '#f4e8dc', cursor: '#f08724', selectionBackground: '#f0872466' },
+    });
+    term.open(host.current!);
+    term.focus();
+    const typed = term.onData((data) => lg.termInput(data));
+    const stop = lg.onTermData((data: Uint8Array) => term.write(data));
+    lg.termOpen(ship).then((r: { error?: string }) => { if (r.error) setError(r.error); });
+    return () => { typed.dispose(); stop(); lg.termClose(); term.dispose(); };
+  }, [ship]);
+
+  return (
+    <section className="flex min-h-[calc(100dvh-40px)] flex-col items-center gap-3">
+      <header className="flex w-full items-center justify-between">
+        <Title>{ship}</Title>
+        <Button onClick={() => go('apps')}>Back</Button>
+      </header>
+      <Err>{error}</Err>
+      <div ref={host} hidden={!!error} className="max-w-full overflow-auto border-2 border-(--eu-border-soft) bg-[#060405] p-2" />
+    </section>
+  );
+}

@@ -1,0 +1,5 @@
+@import "tailwindcss" source("./");
+
+/* Scrollbars stay hidden everywhere; scrolling still works. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }

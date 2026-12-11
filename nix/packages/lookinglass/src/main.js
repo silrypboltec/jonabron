@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, nativeImage, net, session, shell, M
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const nodeNet = require('node:net');
 const { spawn } = require('node:child_process');
 const { parseApps, classify, isLocalUrl, isLoginUrl, withPort, isFallback } = require('./apps');
 const config = require('./config');
@@ -19,6 +20,9 @@ const SOVBUS = process.env.LOOKINGLASS_SOVBUS || 'sovbus';
 const LAUNCH_PORT = urbit.parsePort(process.env.LOOKINGLASS_HTTP_PORT || '') || 8080;
 
 app.setName('lookinglass');
+
+// Scrollbars stay hidden, in lookinglass and in the Urbit apps it opens.
+const HIDE_SCROLLBARS = '* { scrollbar-width: none !important; } *::-webkit-scrollbar { display: none !important; }';
 
 const HELP = `lookinglass - desktop wrapper for Urbit's localhost web apps
 
@@ -111,7 +115,7 @@ const webPreferences = { partition: PARTITION, contextIsolation: true, sandbox: 
 function handleLinks(contents) {
   contents.setWindowOpenHandler(({ url }) => {
     if (isLocalUrl(url)) {
-      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, autoHideMenuBar: true } };
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, autoHideMenuBar: false } };
     }
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -132,7 +136,7 @@ function openApp({ name, url }, { stealth = true } = {}) {
     return;
   }
   const win = new BrowserWindow({
-    width: 1200, height: 800, title: name, autoHideMenuBar: true, webPreferences,
+    width: 1200, height: 800, title: name, autoHideMenuBar: false, webPreferences,
   });
   // The login window is not an app, so Stealth ignores it.
   const key = stealth ? name : Symbol(name);
@@ -155,7 +159,7 @@ function openLauncher() {
     return launcher.focus();
   }
   launcher = new BrowserWindow({
-    width: 720, height: 820, title: 'lookinglass', autoHideMenuBar: true,
+    width: 720, height: 820, title: 'lookinglass', autoHideMenuBar: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   const win = launcher;
@@ -166,8 +170,8 @@ function openLauncher() {
       loginWindow()?.close();
     }
   });
-  win.on('closed', () => { launcher = null; });
-  launcher.loadFile(path.join(__dirname, 'index.html'));
+  win.on('closed', () => { launcher = null; closeTerm(); });
+  launcher.loadFile(path.join(__dirname, '../dist/index.html'));
 }
 
 // `lookinglass docs hawk` opens those windows; no names opens the launcher.
@@ -291,7 +295,7 @@ const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...a) => {
 
 let starting = null; // { child, log, port, error } while a ship is booting
 
-async function startShip(args, name, port) {
+async function startShip(args, name, port, ames = urbit.DEFAULT_AMES_PORT) {
   if (starting && !starting.error) throw new Error('A ship is already starting.');
   if (await urbit.portInUse(port)) {
     throw new Error(`Port ${port} is already in use. Use Attach, or shut that ship down first.`);
@@ -300,8 +304,8 @@ async function startShip(args, name, port) {
   const log = path.join(d.logs, `${name}.log`);
   const job = { log, port, error: null };
   starting = job;
-  job.child = urbit.launch(SOVBUS, args, d.ships, log);
-  urbit.recordRunning(d.root, name, port);
+  job.child = urbit.launchTerminal(SOVBUS, args, d, name, log);
+  urbit.recordRunning(d.root, name, port, ames, Date.now(), job.child.pid);
   job.child.on('error', (err) => { job.error = `Could not run sovbus: ${err.message}`; });
   job.child.on('exit', (code, signal) => { job.error = `sovbus exited (${signal || `code ${code}`}).`; });
   return { ok: true };
@@ -327,12 +331,13 @@ handle('ship:jumpstart', async (name, keySource) => {
   return startShip(urbit.jumpstartArgs(LAUNCH_PORT, name, key), name.slice(1), LAUNCH_PORT);
 });
 
-handle('ship:boot', (name, text) => {
+handle('ship:boot', (name, text, amesText) => {
   const port = text ? urbit.parsePort(text) : LAUNCH_PORT;
-  if (!port) throw new Error('Enter a port number between 1 and 65535.');
+  const ames = amesText ? urbit.parsePort(amesText) : urbit.DEFAULT_AMES_PORT;
+  if (!port || !ames) throw new Error('Enter a port number between 1 and 65535.');
   const d = urbit.ensureDirs();
   if (!urbit.listPiers(d.ships).includes(name)) throw new Error(`No pier named ${name}.`);
-  return startShip(urbit.bootArgs(port, path.join(d.ships, name)), name, port);
+  return startShip(urbit.bootArgs(port, path.join(d.ships, name), ames), name, port, ames);
 });
 
 handle('ship:running', async () => ({ ships: await urbit.runningShips(ROOT) }));
@@ -351,6 +356,35 @@ handle('ship:progress', async () => {
 });
 
 handle('ship:authenticate', openLogin);
+
+// ---- A ship's terminal, embedded in the launcher (see ptyhost.js) ----
+let term = null; // socket to the open terminal
+
+function closeTerm() {
+  term?.destroy();
+  term = null;
+}
+
+handle('term:open', (ship) => {
+  const pier = String(ship).replace(/^~/, '');
+  if (!urbit.listPiers().includes(pier)) throw new Error(`No pier named ${pier}.`);
+  closeTerm();
+  return new Promise((resolve) => {
+    const conn = nodeNet.connect(urbit.termSocket(ROOT, pier));
+    conn.once('connect', () => { term = conn; resolve({ ok: true }); });
+    conn.once('error', () => resolve({
+      error: `${ship} has no embedded terminal: it was started headless or outside lookinglass. Shut it down and Boot it again from lookinglass.`,
+    }));
+    conn.on('data', (data) => launcher?.webContents.send('term:data', data));
+    conn.on('close', () => {
+      if (term !== conn) return;
+      term = null;
+      launcher?.webContents.send('term:data', Buffer.from('\r\n[terminal closed]\r\n'));
+    });
+  });
+});
+handle('term:close', closeTerm);
+ipcMain.on('term:input', (_e, data) => term?.write(data));
 
 handle('apps:unchain', (name, url) => {
   unchained.unchain(ROOT, { name, url });
@@ -461,7 +495,12 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
 } else {
   const run = (data) => (data.unchained ? launchUnchained(data.args) : openRequested(data.args));
   app.on('second-instance', (_e, _argv, _cwd, data) => (data.quit ? app.quit() : run(data)));
-  app.on('web-contents-created', (_e, contents) => handleLinks(contents));
+  app.on('web-contents-created', (_e, contents) => {
+    handleLinks(contents);
+    contents.on('dom-ready', () => contents.insertCSS(HIDE_SCROLLBARS));
+  });
+  // No menu bar in any window (its shortcuts keep working), so Alt does nothing.
+  app.on('browser-window-created', (_e, win) => win.setMenuBarVisibility(false));
   app.on('window-all-closed', () => { if (!isUnchained) app.quit(); });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
