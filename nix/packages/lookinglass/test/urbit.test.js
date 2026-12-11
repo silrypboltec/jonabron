@@ -77,3 +77,13 @@ test('launches in the given directory without extra file descriptors', async () 
   await new Promise((r) => child.on('exit', r));
   assert.deepStrictEqual(u.tail(log).split('\n').map((l) => l.trim()), [fs.realpathSync(dir), 'a b', '0 1 2']);
 });
+
+test('running ships: only recorded ships still answering as themselves', async () => {
+  const root = tmp();
+  u.recordRunning(root, 'zod', 8081);
+  u.recordRunning(root, 'nec', 8082);
+  u.recordRunning(root, 'bud', 8083);
+  const probe = async (port) => ({ 8081: '~zod', 8083: '~other' }[port] || null);
+  assert.deepEqual(await u.runningShips(root, probe), [{ name: '~zod', pier: 'zod', port: 8081 }]);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'running.json'), 'utf8'))), ['zod']);
+});

@@ -103,6 +103,37 @@ function listPiers(shipsDir = dirs().ships) {
   return names.filter((n) => fs.existsSync(path.join(shipsDir, n, '.urb'))).sort();
 }
 
+// Ships started by lookinglass: { "<pier>": port }, kept in <root>/running.json.
+const runningFile = (root) => path.join(root, 'running.json');
+
+function readRunning(root) {
+  try {
+    const data = JSON.parse(fs.readFileSync(runningFile(root), 'utf8'));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch { return {}; }
+}
+
+function recordRunning(root, pier, port) {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(runningFile(root), `${JSON.stringify({ ...readRunning(root), [pier]: port })}\n`);
+}
+
+// Recorded ships that still answer on their port as that ship; the rest are forgotten.
+async function runningShips(root, probe = probeUrbit) {
+  const recorded = readRunning(root);
+  const alive = {};
+  const found = (await Promise.all(Object.entries(recorded).map(async ([pier, port]) => {
+    const ship = parsePort(port) && (await probe(port, 1500));
+    if (ship !== `~${pier}`) return null;
+    alive[pier] = port;
+    return { name: ship, pier, port };
+  }))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+  if (Object.keys(alive).length !== Object.keys(recorded).length) {
+    try { fs.writeFileSync(runningFile(root), `${JSON.stringify(alive)}\n`); } catch { /* read-only: harmless */ }
+  }
+  return found;
+}
+
 function installKey(source, d = dirs()) {
   if (path.extname(source) !== '.key') throw new Error('The key file must end in .key');
   ensureDirs(d);
@@ -137,6 +168,6 @@ function tail(file, lines = 12) {
 }
 
 module.exports = {
-  dirs, ensureDirs, isPlanetName, parsePort, probeUrbit, portInUse, findListenerPid,
+  dirs, ensureDirs, isPlanetName, parsePort, recordRunning, runningShips, probeUrbit, portInUse, findListenerPid,
   shutdown, listPiers, installKey, jumpstartArgs, bootArgs, launch, tail,
 };

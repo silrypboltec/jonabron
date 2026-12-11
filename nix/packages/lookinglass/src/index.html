@@ -28,6 +28,9 @@
   .big { width: 220px; padding: 14px; font-size: 16px; }
   .err { color: #d33; max-width: 420px; text-align: center; margin: 0; }
   .actions { display: flex; gap: 8px; }
+  .pier { display: flex; gap: 8px; }
+  .pier button { flex: 1; }
+  .pier input { width: 80px; }
   #apps { padding-bottom: 60px; }
   #shutdown { position: fixed; right: 20px; bottom: 20px; }
   #stealth-label { position: fixed; left: 20px; bottom: 20px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
@@ -58,6 +61,7 @@
     <button>Attach</button>
     <button type="button" data-view="menu">Back</button>
   </form>
+  <div id="running" class="stack"></div>
   <p class="err"></p>
 </section>
 

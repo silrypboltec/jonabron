@@ -291,16 +291,17 @@ const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...a) => {
 
 let starting = null; // { child, log, port, error } while a ship is booting
 
-async function startShip(args, name) {
+async function startShip(args, name, port) {
   if (starting && !starting.error) throw new Error('A ship is already starting.');
-  if (await urbit.portInUse(LAUNCH_PORT)) {
-    throw new Error(`Port ${LAUNCH_PORT} is already in use. Use Attach, or shut that ship down first.`);
+  if (await urbit.portInUse(port)) {
+    throw new Error(`Port ${port} is already in use. Use Attach, or shut that ship down first.`);
   }
   const d = urbit.ensureDirs();
   const log = path.join(d.logs, `${name}.log`);
-  const job = { log, port: LAUNCH_PORT, error: null };
+  const job = { log, port, error: null };
   starting = job;
   job.child = urbit.launch(SOVBUS, args, d.ships, log);
+  urbit.recordRunning(d.root, name, port);
   job.child.on('error', (err) => { job.error = `Could not run sovbus: ${err.message}`; });
   job.child.on('exit', (code, signal) => { job.error = `sovbus exited (${signal || `code ${code}`}).`; });
   return { ok: true };
@@ -323,14 +324,18 @@ handle('ship:jumpstart', async (name, keySource) => {
     throw new Error(`${name} already has a pier. Use Boot instead.`);
   }
   const key = urbit.installKey(keySource, d);
-  return startShip(urbit.jumpstartArgs(LAUNCH_PORT, name, key), name.slice(1));
+  return startShip(urbit.jumpstartArgs(LAUNCH_PORT, name, key), name.slice(1), LAUNCH_PORT);
 });
 
-handle('ship:boot', (name) => {
+handle('ship:boot', (name, text) => {
+  const port = text ? urbit.parsePort(text) : LAUNCH_PORT;
+  if (!port) throw new Error('Enter a port number between 1 and 65535.');
   const d = urbit.ensureDirs();
   if (!urbit.listPiers(d.ships).includes(name)) throw new Error(`No pier named ${name}.`);
-  return startShip(urbit.bootArgs(LAUNCH_PORT, path.join(d.ships, name)), name);
+  return startShip(urbit.bootArgs(port, path.join(d.ships, name)), name, port);
 });
+
+handle('ship:running', async () => ({ ships: await urbit.runningShips(ROOT) }));
 
 handle('ship:piers', () => ({ dir: urbit.ensureDirs().ships, piers: urbit.listPiers() }));
 

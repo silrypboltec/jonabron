@@ -11,6 +11,7 @@ function show(name) {
   $('note').textContent = '';
   if (name === 'apps') { summary.textContent = 'Checking…'; shown = []; render(); refresh(); }
   if (name === 'boot') listPiers();
+  if (name === 'attach') listRunning();
 }
 
 const fail = (message) => { document.querySelector(`#${view} .err`)?.replaceChildren(message); };
@@ -54,13 +55,46 @@ let target = null;
 async function listPiers() {
   const { piers = [], dir, error } = await window.lookinglass.piers();
   $('piers').replaceChildren(...piers.map((name) => {
+    const row = document.createElement('div');
+    row.className = 'pier';
+    const port = document.createElement('input');
+    Object.assign(port, {
+      placeholder: '8080', inputMode: 'numeric', maxLength: 5, ariaLabel: `HTTP port for ${name}`,
+      title: 'HTTP port (1-65535); empty uses the default',
+    });
+    port.oninput = () => { port.value = port.value.replace(/\D/g, ''); }; // digits only
     const button = document.createElement('button');
     button.textContent = name;
-    button.onclick = async () => started(await window.lookinglass.boot(name));
-    return button;
+    button.onclick = async () => {
+      fail('');
+      const n = Number(port.value);
+      if (port.value && (n < 1 || n > 65535)) {
+        fail('Enter a port number between 1 and 65535.');
+        return port.select();
+      }
+      started(await window.lookinglass.boot(name, port.value));
+    };
+    row.append(button, port);
+    return row;
   }));
   if (error) fail(error);
   else if (!piers.length) fail(`No piers in ${dir}. Use Jumpstart to create one.`);
+}
+
+// Ships that lookinglass started and that are still running.
+async function listRunning() {
+  const { ships = [] } = await window.lookinglass.running();
+  if (view !== 'attach') return;
+  $('running').replaceChildren(...ships.map(({ name, port }) => {
+    const button = document.createElement('button');
+    button.textContent = `${name} — port ${port}`;
+    button.onclick = async () => {
+      fail('');
+      const { error } = await window.lookinglass.attach(String(port));
+      if (error) fail(error); else show('apps');
+    };
+    return button;
+  }));
 }
 
 let polling = false;
