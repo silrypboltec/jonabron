@@ -1,6 +1,7 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
+ - lookinglass: app: Desktop Wrapper for Local Urbit Desks.
  - talon: app: Native chat client for Urbit — Android, Linux, macOS, Windows.
  - walletinfo: app: Simple CLI Tool to get Crypto Wallet Info
  - urbit-sigil: app: Generate Urbit sigils (galaxy/star/planet) as PNG, offline

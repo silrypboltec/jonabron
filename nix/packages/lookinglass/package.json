@@ -1,0 +1,7 @@
+{
+  "name": "lookinglass",
+  "version": "0.1.0",
+  "description": "Desktop Wrapper for Local Urbit Desks.",
+  "main": "src/main.js",
+  "scripts": { "start": "electron .", "test": "node --test test/*.test.js" }
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>lookinglass</title>
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+  body { margin: 0; padding: 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { margin: 0; font-size: 20px; }
+  #summary { opacity: .7; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .app { display: block; text-align: left; padding: 12px; border: 1px solid #8886; border-radius: 8px;
+         background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .app:hover { border-color: #888; background: #8882; }
+  .app b::before { content: "● "; color: #999; }
+  .app.up b::before { color: #2a4; }
+  .app.login b::before { color: #d90; }
+  .app.error b::before, .app.missing b::before { color: #d33; }
+  .app.missing, .app.offline { opacity: .55; }
+  small { display: block; margin-top: 4px; opacity: .7; }
+  [hidden] { display: none !important; }
+  .center { min-height: calc(100vh - 40px); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; gap: 12px; }
+  .center form, .center .stack { display: flex; flex-direction: column; gap: 10px; width: 320px; }
+  button, input { font: inherit; padding: 8px 14px; }
+  .big { width: 220px; padding: 14px; font-size: 16px; }
+  .err { color: #d33; max-width: 420px; text-align: center; margin: 0; }
+  .actions { display: flex; gap: 8px; }
+  #apps { padding-bottom: 60px; }
+  #shutdown { position: fixed; right: 20px; bottom: 20px; }
+  #stealth-label { position: fixed; left: 20px; bottom: 20px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .toolbar, #add-form { display: flex; gap: 8px; margin-bottom: 12px; }
+  #search { flex: 1; }
+  #add-form { flex-wrap: wrap; }
+  #add-form input { flex: 1; min-width: 150px; }
+  #context { position: fixed; padding: 4px; border: 1px solid #888; border-radius: 6px; background: Canvas; z-index: 1; }
+  #context button { display: block; width: 100%; text-align: left; }
+  #note:empty { display: none; }
+  pre { width: 100%; max-width: 660px; max-height: 300px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<section id="menu" class="center">
+  <h1>lookinglass</h1>
+  <p id="waiting" hidden></p>
+  <button class="big" data-view="attach">Attach</button>
+  <button class="big" data-view="jumpstart">Jumpstart</button>
+  <button class="big" data-view="boot">Boot</button>
+</section>
+
+<section id="attach" class="center" hidden>
+  <h1>Attach</h1>
+  <form id="attach-form">
+    <label for="port">Port of your running Urbit</label>
+    <input id="port" inputmode="numeric" placeholder="8080" required>
+    <button>Attach</button>
+    <button type="button" data-view="menu">Back</button>
+  </form>
+  <p class="err"></p>
+</section>
+
+<section id="jumpstart" class="center" hidden>
+  <h1>Jumpstart</h1>
+  <form id="jumpstart-form">
+    <label for="planet">Planet name</label>
+    <input id="planet" placeholder="~nolrus-binzod" pattern="~[a-z]{6}-[a-z]{6}" title="Like ~nolrus-binzod" spellcheck="false" required>
+    <label for="key">Key file</label>
+    <input id="key" type="file" accept=".key" required>
+    <button>Launch</button>
+    <button type="button" data-view="menu">Back</button>
+  </form>
+  <p class="err"></p>
+</section>
+
+<section id="boot" class="center" hidden>
+  <h1>Boot</h1>
+  <div id="piers" class="stack"></div>
+  <p class="err"></p>
+  <button data-view="menu">Back</button>
+</section>
+
+<section id="starting" class="center" hidden>
+  <h1 id="starting-title">Starting ship…</h1>
+  <p>This can take several minutes on first boot.</p>
+  <p class="err"></p>
+  <pre id="output"></pre>
+  <button data-view="menu">Back to menu</button>
+</section>
+
+<section id="apps" hidden>
+  <header>
+    <h1>lookinglass</h1>
+    <div class="actions">
+      <button data-view="menu">Menu</button>
+      <button id="refresh">Refresh</button>
+      <button id="authenticate">Authenticate</button>
+    </div>
+  </header>
+  <p id="summary">Checking…</p>
+  <p id="note" role="status"></p>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search apps" aria-label="Search apps" spellcheck="false">
+    <button id="add" title="Add an app" aria-label="Add an app">+</button>
+  </div>
+  <form id="add-form" hidden>
+    <input id="add-name" placeholder="Name" aria-label="Name" pattern="[A-Za-z0-9\-]+" title="Letters, numbers and dashes" spellcheck="false" required>
+    <input id="add-url" placeholder="URL, e.g. /apps/graph-viz" aria-label="URL" spellcheck="false" required>
+    <button>Add</button>
+    <button type="button" id="add-cancel">Cancel</button>
+  </form>
+  <p class="err"></p>
+  <div id="grid"></div>
+  <div id="context" hidden><button id="delete">Delete</button><button id="unchain">Unchain</button></div>
+  <label id="stealth-label" title="Hide this window while an app is open"><input id="stealth" type="checkbox" role="switch"> Stealth</label>
+  <button id="shutdown">Shutdown</button>
+</section>
+<script src="renderer.js"></script>
+</body>
+</html>

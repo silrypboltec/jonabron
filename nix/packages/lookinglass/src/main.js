@@ -1,0 +1,490 @@
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, net, session, shell, Menu, Tray } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { parseApps, classify, isLocalUrl, isLoginUrl, withPort, isFallback } = require('./apps');
+const config = require('./config');
+const urbit = require('./urbit');
+const unchained = require('./unchained');
+
+const listFile = process.env.LOOKINGLASS_APPS || path.join(urbit.dirs().root, 'deskns.md');
+// First-run contents of the list.
+const seedFile = path.join(__dirname, '../urbitapps.md');
+// One persistent session for every window and probe: log in once.
+const PARTITION = 'persist:lookinglass';
+const TIMEOUT_MS = 5000;
+const SOVBUS = process.env.LOOKINGLASS_SOVBUS || 'sovbus';
+// Port that Jumpstart and Boot start ships on.
+const LAUNCH_PORT = urbit.parsePort(process.env.LOOKINGLASS_HTTP_PORT || '') || 8080;
+
+app.setName('lookinglass');
+
+const HELP = `lookinglass - desktop wrapper for Urbit's localhost web apps
+
+Usage:
+  lookinglass                        Open the main window (Attach, Jumpstart or Boot)
+  lookinglass <app>...               Open these apps in their own windows
+  lookinglass --unchained <app>...   Open unchained apps on their own, in the background
+  lookinglass --unchained            Stop the unchained session's ship and exit lookinglass
+  lookinglass --check                Print the status of every app and exit
+  lookinglass --help, -h             Show this help
+
+Unchained apps:
+  First right-click an app in the main window and choose "Unchain". Then
+  "lookinglass --unchained <app>" opens only that app and returns your terminal;
+  lookinglass keeps running in the system tray. If no ship is running or you are
+  not logged in, the main window opens first and closes once you are.
+
+Files, in ~/.lookinglass:
+  deskns.md             your app list
+  unchained/<app>.md    one per unchained app
+  logs/                 ship logs, and lookinglass.log for background launches`;
+
+const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('-'));
+const checkOnly = process.argv.includes('--check');
+const unchainedMode = process.argv.includes('--unchained');
+const ROOT = urbit.dirs().root;
+const windows = new Map(); // app name -> BrowserWindow
+let launcher = null;
+
+// The chosen port is remembered for `lookinglass <name>` and --check.
+const portFile = () => path.join(app.getPath('userData'), 'port');
+let currentPort = null;
+
+function getPort() {
+  if (currentPort) return currentPort;
+  try { currentPort = urbit.parsePort(fs.readFileSync(portFile(), 'utf8')); } catch { /* first run */ }
+  return currentPort || LAUNCH_PORT;
+}
+
+function setPort(port) {
+  if (port !== getPort()) for (const win of windows.values()) win.close();
+  currentPort = port;
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(portFile(), String(port));
+}
+
+function loadApps() {
+  config.ensureConfig(listFile, seedFile);
+  return withPort(parseApps(fs.readFileSync(listFile, 'utf8')), getPort());
+}
+
+const stealthFile = () => path.join(app.getPath('userData'), 'stealth');
+const isStealth = () => fs.existsSync(stealthFile());
+
+function probe(url) {
+  return new Promise((resolve) => {
+    const request = net.request({
+      url,
+      session: session.fromPartition(PARTITION),
+      useSessionCookies: true,
+      redirect: 'manual',
+    });
+    let hops = 0;
+    let settled = false;
+    const done = (state, code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ state, code });
+      request.abort();
+    };
+    const timer = setTimeout(() => done('offline'), TIMEOUT_MS);
+    request.on('redirect', (status, _method, redirectUrl) => {
+      if (isLoginUrl(redirectUrl)) done('login', status);
+      else if (isFallback(url, redirectUrl)) done('missing', status);
+      else if (++hops > 5) done('error', status);
+      else request.followRedirect();
+    });
+    request.on('response', (res) => done(classify(res.statusCode), res.statusCode));
+    request.on('error', () => done('offline'));
+    request.end();
+  });
+}
+
+const checkAll = (apps) => Promise.all(apps.map(async (a) => ({ ...a, ...(await probe(a.url)) })));
+
+const webPreferences = { partition: PARTITION, contextIsolation: true, sandbox: true };
+
+// Local links stay in the wrapper; everything else goes to the system browser.
+function handleLinks(contents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isLocalUrl(url)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, autoHideMenuBar: true } };
+    }
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+const loginWindow = () => [...windows].find(([k]) => typeof k === 'symbol')?.[1];
+
+// Stealth: the launcher is hidden while any app window is open.
+const hideIfStealth = () => { if (isStealth()) launcher?.hide(); };
+
+function openApp({ name, url }, { stealth = true } = {}) {
+  const existing = windows.get(name) || (!stealth && loginWindow());
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    if (stealth) hideIfStealth();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 1200, height: 800, title: name, autoHideMenuBar: true, webPreferences,
+  });
+  // The login window is not an app, so Stealth ignores it.
+  const key = stealth ? name : Symbol(name);
+  windows.set(key, win);
+  win.on('closed', () => {
+    windows.delete(key);
+    if (stealth && ![...windows.keys()].some((k) => typeof k === 'string')) launcher?.show();
+  });
+  if (stealth) hideIfStealth();
+  win.on('page-title-updated', (e) => {
+    e.preventDefault();
+    win.setTitle(`${name} — lookinglass`);
+  });
+  win.loadURL(url).catch(() => {}); // Chromium shows its own error page
+}
+
+function openLauncher() {
+  if (launcher) {
+    launcher.show(); // it may be hidden by Stealth
+    return launcher.focus();
+  }
+  launcher = new BrowserWindow({
+    width: 720, height: 820, title: 'lookinglass', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  const win = launcher;
+  win.on('close', () => {
+    // Closed by the user while still waiting: give up on the unchained launch.
+    if (pending?.ownsLauncher) {
+      pending = null;
+      loginWindow()?.close();
+    }
+  });
+  win.on('closed', () => { launcher = null; });
+  launcher.loadFile(path.join(__dirname, 'index.html'));
+}
+
+// `lookinglass docs hawk` opens those windows; no names opens the launcher.
+function openRequested(names) {
+  if (!names.length) return openLauncher();
+  let apps = [];
+  try { apps = loadApps(); } catch { return openLauncher(); }
+  const found = apps.filter((a) => names.includes(a.name));
+  if (!found.length) return openLauncher();
+  found.forEach((a) => openApp(a));
+}
+
+// ---- Unchained apps ----
+let isUnchained = false; // stay resident (with a tray icon) when windows close
+let tray = null;
+let pending = null; // { names, ownsLauncher, askedLogin } while waiting for a login
+
+// Logged out, Eyre redirects this to /~/login.
+async function isLoggedIn(port) {
+  const { state } = await probe(`http://localhost:${port}/apps/landscape`);
+  return state !== 'login' && state !== 'offline';
+}
+
+function openUnchained(name) {
+  const url = unchained.readUnchained(ROOT, name);
+  if (url) openApp({ name, url: withPort([{ url }], getPort())[0].url });
+}
+
+function trayIcon() {
+  const size = 22;
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x - 10.5, y - 10.5);
+      if (r <= 10 && r >= 6) pixels.fill(255, (y * size + x) * 4, (y * size + x) * 4 + 4);
+    }
+  }
+  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
+}
+
+function updateTray() {
+  if (!isUnchained) return;
+  try {
+    if (!tray) {
+      tray = new Tray(trayIcon());
+      tray.setToolTip('lookinglass (unchained)');
+      tray.on('click', openLauncher);
+    }
+    tray.setContextMenu(Menu.buildFromTemplate([
+      ...unchained.listUnchained(ROOT).map((name) => ({ label: name, click: () => openUnchained(name) })),
+      { type: 'separator' },
+      { label: 'Open lookinglass', click: openLauncher },
+      { label: 'Quit (ship keeps running)', click: () => app.quit() },
+      { label: 'Shackle (stop ship and exit)', click: shackleFromTray },
+    ]));
+  } catch (err) {
+    console.error(`No tray icon: ${err.message}`);
+  }
+}
+
+async function shackleFromTray() {
+  try {
+    await unchained.shackle(ROOT, urbit);
+    app.quit();
+  } catch (err) {
+    dialog.showErrorBox('lookinglass', err.message);
+  }
+}
+
+function leaveUnchained() {
+  unchained.clearSession(ROOT);
+  isUnchained = false;
+  tray?.destroy();
+  tray = null;
+}
+
+// Opens the pending apps if a ship is up and logged in; otherwise returns what is missing.
+async function tryPending() {
+  const port = getPort();
+  const ship = await urbit.probeUrbit(port);
+  if (!ship) return 'ship';
+  if (!(await isLoggedIn(port))) return 'login';
+  if (!pending) return null;
+  const { names, ownsLauncher } = pending;
+  pending = null;
+  isUnchained = true;
+  unchained.markSession(ROOT, { port, ship });
+  loginWindow()?.close();
+  names.forEach(openUnchained);
+  updateTray();
+  if (ownsLauncher) launcher?.close();
+  return null;
+}
+
+async function launchUnchained(names) {
+  if (pending) {
+    pending.names = [...new Set([...pending.names, ...names])];
+    return openLauncher();
+  }
+  // A launcher that is already open belongs to the user; don't close it later.
+  const job = { names, ownsLauncher: !launcher, askedLogin: false };
+  pending = job;
+  let missing = await tryPending();
+  while (pending === job && missing) {
+    if (!launcher) openLauncher();
+    if (missing === 'login' && !job.askedLogin) {
+      job.askedLogin = true;
+      openLogin();
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    if (pending === job) missing = await tryPending();
+  }
+}
+
+const openLogin = () => openApp({ name: 'login', url: `http://localhost:${getPort()}/~/login` }, { stealth: false });
+
+// Errors travel as { error } so the page can show the message as written.
+const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...a) => {
+  try { return await fn(...a); } catch (err) { return { error: err.message }; }
+});
+
+let starting = null; // { child, log, port, error } while a ship is booting
+
+async function startShip(args, name) {
+  if (starting && !starting.error) throw new Error('A ship is already starting.');
+  if (await urbit.portInUse(LAUNCH_PORT)) {
+    throw new Error(`Port ${LAUNCH_PORT} is already in use. Use Attach, or shut that ship down first.`);
+  }
+  const d = urbit.ensureDirs();
+  const log = path.join(d.logs, `${name}.log`);
+  const job = { log, port: LAUNCH_PORT, error: null };
+  starting = job;
+  job.child = urbit.launch(SOVBUS, args, d.ships, log);
+  job.child.on('error', (err) => { job.error = `Could not run sovbus: ${err.message}`; });
+  job.child.on('exit', (code, signal) => { job.error = `sovbus exited (${signal || `code ${code}`}).`; });
+  return { ok: true };
+}
+
+handle('ship:attach', async (text) => {
+  const port = urbit.parsePort(text);
+  if (!port) throw new Error('Enter a port number between 1 and 65535.');
+  const ship = await urbit.probeUrbit(port);
+  if (!ship) throw new Error(`No Urbit is running on port ${port}. Try another port.`);
+  setPort(port);
+  return { ship };
+});
+
+handle('ship:jumpstart', async (name, keySource) => {
+  if (!urbit.isPlanetName(name)) throw new Error('Planet name must look like ~nolrus-binzod.');
+  if (!keySource) throw new Error('Choose a .key file.');
+  const d = urbit.ensureDirs();
+  if (fs.existsSync(path.join(d.ships, name.slice(1)))) {
+    throw new Error(`${name} already has a pier. Use Boot instead.`);
+  }
+  const key = urbit.installKey(keySource, d);
+  return startShip(urbit.jumpstartArgs(LAUNCH_PORT, name, key), name.slice(1));
+});
+
+handle('ship:boot', (name) => {
+  const d = urbit.ensureDirs();
+  if (!urbit.listPiers(d.ships).includes(name)) throw new Error(`No pier named ${name}.`);
+  return startShip(urbit.bootArgs(LAUNCH_PORT, path.join(d.ships, name)), name);
+});
+
+handle('ship:piers', () => ({ dir: urbit.ensureDirs().ships, piers: urbit.listPiers() }));
+
+handle('ship:progress', async () => {
+  if (!starting) return { error: 'Nothing is starting.' };
+  const output = urbit.tail(starting.log);
+  if (starting.error) return { error: starting.error, output, log: starting.log };
+  const ship = await urbit.probeUrbit(starting.port, 1500);
+  if (!ship) return { output, log: starting.log };
+  setPort(starting.port);
+  starting = null;
+  return { ship };
+});
+
+handle('ship:authenticate', openLogin);
+
+handle('apps:unchain', (name, url) => {
+  unchained.unchain(ROOT, { name, url });
+  updateTray();
+  return { command: `lookinglass --unchained ${name}` };
+});
+
+handle('unchained:pending', () => ({ names: pending?.names || [] }));
+
+handle('ship:shutdown', async () => {
+  const port = getPort();
+  const ship = await urbit.probeUrbit(port);
+  if (!ship) throw new Error(`No Urbit is running on port ${port}.`);
+  const { response } = await dialog.showMessageBox(launcher, {
+    type: 'warning',
+    buttons: ['Cancel', 'Shutdown'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `Shut down ${ship} on port ${port}?`,
+  });
+  if (response !== 1) return { cancelled: true };
+  await urbit.shutdown(port);
+  leaveUnchained();
+  for (const win of windows.values()) win.close();
+  return { ship };
+});
+
+handle('apps:add', async (name, input) => {
+  if (!config.isAppName(name)) throw new Error('Name may only contain letters, numbers and dashes.');
+  const url = config.appUrl(input, getPort());
+  if (!url) throw new Error('Enter a path such as /apps/graph-viz.');
+  if (loadApps().some((a) => a.name === name)) throw new Error(`An app named ${name} already exists.`);
+  const { state, code } = await probe(url);
+  if (state === 'login') throw new Error('Press Authenticate and log in first: until then Urbit cannot say whether a page exists.');
+  if (state === 'offline') throw new Error(`Nothing is answering on port ${getPort()}.`);
+  if (state !== 'up') throw new Error(`${url} does not exist or is broken (HTTP ${code}).`);
+  config.addApp(listFile, { name, url });
+  return { ok: true };
+});
+
+handle('apps:remove', (name, url) => {
+  config.removeApp(listFile, { name, url });
+  return { ok: true };
+});
+
+handle('stealth:get', () => ({ on: isStealth() }));
+handle('stealth:set', (on) => {
+  if (on) {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.writeFileSync(stealthFile(), '');
+  } else fs.rmSync(stealthFile(), { force: true });
+  return { on };
+});
+
+ipcMain.handle('apps:check', async () => {
+  try {
+    const port = getPort();
+    const [ship, apps] = await Promise.all([urbit.probeUrbit(port), checkAll(loadApps())]);
+    return { file: listFile, port, ship, apps };
+  } catch (err) {
+    return { file: listFile, apps: [], error: err.message };
+  }
+});
+ipcMain.handle('apps:open', (_e, name) => {
+  const found = loadApps().find((a) => a.name === name);
+  if (found) openApp(found);
+});
+
+// Re-run as a detached process, so closing the terminal or pressing Ctrl+C
+// there does not take lookinglass and its tray icon with it.
+function runInBackground() {
+  const { logs } = urbit.ensureDirs();
+  const log = fs.openSync(path.join(logs, 'lookinglass.log'), 'a', 0o600);
+  spawn(process.execPath, process.argv.slice(1), {
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: { ...process.env, LOOKINGLASS_BACKGROUND: '1' },
+  }).unref();
+  fs.closeSync(log);
+  app.exit(0);
+}
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(HELP);
+  app.exit(0);
+} else if (checkOnly) {
+  app.whenReady().then(async () => {
+    try {
+      for (const a of await checkAll(loadApps())) {
+        console.log(`${a.state.padEnd(8)} ${String(a.code ?? '-').padEnd(4)} ${a.name.padEnd(12)} ${a.url}`);
+      }
+      app.exit(0);
+    } catch (err) {
+      console.error(err.message);
+      app.exit(1);
+    }
+  });
+} else if (unchainedMode && !args.length) {
+  shackleFromCli();
+} else if (unchainedMode && args.some((n) => !unchained.readUnchained(ROOT, n))) {
+  const unknown = args.filter((n) => !unchained.readUnchained(ROOT, n));
+  console.error(`Not unchained: ${unknown.join(', ')}. Right-click the app in lookinglass and choose Unchain.`);
+  app.exit(1);
+} else if (unchainedMode && !process.env.LOOKINGLASS_BACKGROUND) {
+  runInBackground();
+} else if (!app.requestSingleInstanceLock({ args, unchained: unchainedMode })) {
+  app.quit();
+} else {
+  const run = (data) => (data.unchained ? launchUnchained(data.args) : openRequested(data.args));
+  app.on('second-instance', (_e, _argv, _cwd, data) => (data.quit ? app.quit() : run(data)));
+  app.on('web-contents-created', (_e, contents) => handleLinks(contents));
+  app.on('window-all-closed', () => { if (!isUnchained) app.quit(); });
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { label: 'lookinglass', submenu: [
+        { label: 'Show launcher', accelerator: 'CmdOrCtrl+L', click: openLauncher },
+        { role: 'quit' },
+      ] },
+      { role: 'editMenu' },
+      { role: 'viewMenu' },
+      { role: 'windowMenu' },
+    ]));
+    run({ args, unchained: unchainedMode });
+  });
+}
+
+// `lookinglass --unchained` on its own: stop the ship and any running lookinglass.
+async function shackleFromCli() {
+  try {
+    if (!(await unchained.shackle(ROOT, urbit))) {
+      console.log('Nothing is unchained.');
+      return app.exit(0);
+    }
+    // If another instance holds the lock, this message tells it to quit.
+    app.requestSingleInstanceLock({ quit: true });
+    console.log('Shackled again, Lookinglass will now Exit.');
+    app.exit(0);
+  } catch (err) {
+    console.error(err.message);
+    app.exit(1);
+  }
+}

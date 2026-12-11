@@ -52,9 +52,11 @@
     how2 = pkgs.callPackage ./nix/packages/how2/default.nix { };
     plowmob = pkgs.callPackage ./nix/packages/plowmob/default.nix { };
     pallas = pkgs.callPackage ./nix/packages/pallas/default.nix { };
+    lookinglass = pkgs.callPackage ./nix/packages/lookinglass/default.nix { inherit pkgs sovbus; };
   in
   {
     packages.x86_64-linux = {
+      lookinglass = lookinglass;
       urbit-sigil = urbit-sigil;
       pallas = pallas;
       plowmob = plowmob;
@@ -96,6 +98,14 @@
       amigaos-retro-modern = amigaos-retro-modern;
     };
     apps.x86_64-linux = {
+      lookinglass = {
+        type = "app";
+        program = "${lookinglass}/bin/lookinglass";
+        meta = {
+          description = "Desktop Wrapper for Urbit's Localhost Web Apps.";
+          mainProgram = "lookinglass";
+        };
+      };
       plowmob = {
         type = "app";
         program = "${plowmob}/bin/plowmob";
@@ -278,6 +288,7 @@
       default = import ./nix/modules/urbit.nix;
     };
     overlays.default = final: prev: {
+      lookinglass = lookinglass;
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
       talon = talon;
