@@ -1,6 +1,7 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
+ - talon: app: Native chat client for Urbit — Android, Linux, macOS, Windows.
  - walletinfo: app: Simple CLI Tool to get Crypto Wallet Info
  - urbit-sigil: app: Generate Urbit sigils (galaxy/star/planet) as PNG, offline
  - pallas: app: An event sourced, purely functional application platform.

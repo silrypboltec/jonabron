@@ -34,6 +34,7 @@
     hunimal = pkgs.callPackage ./nix/packages/hunimal-font/default.nix { };
     jonabar = pkgs.callPackage ./nix/packages/jonabar/default.nix { jonafonts = jonafonts.all; };
     diinki-aero = pkgs.callPackage ./nix/packages/diinki-aero/default.nix { };
+    talon = pkgs.callPackage ./nix/packages/talon/default.nix { };
     windows-vista-theme = pkgs.callPackage ./nix/packages/windows-vista-theme/default.nix { };
     revista = pkgs.callPackage ./nix/packages/revista/default.nix { };
     windows-xp-theme = pkgs.callPackage ./nix/packages/windows-xp-theme/default.nix { };
@@ -66,6 +67,7 @@
       urbit = urbit;
       sovbus = sovbus;
       urbit-sovbus = sovbus;
+      talon = talon;
       dangerousjungle-grub-theme = dangerousjungle-grub-theme;
       walletinfo = walletinfo;
       xptheme = xptheme;
@@ -116,6 +118,14 @@
         meta = {
           description = "Generate Urbit sigils (galaxy/star/planet) as PNG, offline";
           mainProgram = "urbit-sigil";
+        };
+      };
+      talon = {
+        type = "app";
+        program = "${talon}/bin/talon";
+        meta = {
+          description = "Native chat client for Urbit — Android, Linux, macOS, Windows.";
+          mainProgram = "talon";
         };
       };
       pallas = {
@@ -270,6 +280,7 @@
     overlays.default = final: prev: {
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
+      talon = talon;
       pallas = pallas;
       ratctl = ratctl;
       badwolf = badwolf;
