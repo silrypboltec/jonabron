@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const nodeNet = require('node:net');
 const { spawn } = require('node:child_process');
-const { parseApps, classify, isLocalUrl, isLoginUrl, withPort, isFallback } = require('./apps');
+const { parseApps, classify, isLocalUrl, isLoginUrl, withOrigin, toLocal, isFallback } = require('./apps');
 const config = require('./config');
 const urbit = require('./urbit');
 const unchained = require('./unchained');
@@ -62,16 +62,50 @@ function getPort() {
   return currentPort || LAUNCH_PORT;
 }
 
-function setPort(port) {
-  if (port !== getPort()) for (const win of windows.values()) win.close();
-  currentPort = port;
-  fs.mkdirSync(app.getPath('userData'), { recursive: true });
-  fs.writeFileSync(portFile(), String(port));
+// A ship at another address (https://...) instead of a local port; remembered too.
+const remoteFile = () => path.join(app.getPath('userData'), 'remote');
+let currentRemote;
+
+function getRemote() {
+  if (currentRemote === undefined) {
+    try { currentRemote = urbit.parseOrigin(fs.readFileSync(remoteFile(), 'utf8')); } catch { currentRemote = null; }
+  }
+  return currentRemote;
 }
+
+// Where the ship in use answers: apps are opened, probed and logged into here.
+const getOrigin = () => getRemote() || `http://localhost:${getPort()}`;
+
+// Switching ships closes the windows of the old one.
+function switchTo(change) {
+  const before = getOrigin();
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  change();
+  if (getOrigin() !== before) for (const win of windows.values()) win.close();
+}
+
+function setPort(port) {
+  switchTo(() => {
+    currentPort = port;
+    currentRemote = null;
+    fs.writeFileSync(portFile(), String(port));
+    fs.rmSync(remoteFile(), { force: true });
+  });
+}
+
+function setRemote(origin) {
+  switchTo(() => {
+    currentRemote = origin;
+    fs.writeFileSync(remoteFile(), origin);
+  });
+}
+
+// The name of the ship at the current address, or null.
+const probeShip = async () => (getRemote() ? (await urbit.probeRemote(getRemote(), 5000)).ship || null : urbit.probeUrbit(getPort()));
 
 function loadApps() {
   config.ensureConfig(listFile, seedFile);
-  return withPort(parseApps(fs.readFileSync(listFile, 'utf8')), getPort());
+  return withOrigin(parseApps(fs.readFileSync(listFile, 'utf8')), getOrigin());
 }
 
 const stealthFile = () => path.join(app.getPath('userData'), 'stealth');
@@ -114,7 +148,7 @@ const webPreferences = { partition: PARTITION, contextIsolation: true, sandbox: 
 // Local links stay in the wrapper; everything else goes to the system browser.
 function handleLinks(contents) {
   contents.setWindowOpenHandler(({ url }) => {
-    if (isLocalUrl(url)) {
+    if (isLocalUrl(url) || (getRemote() && new URL(url).origin === getRemote())) {
       return { action: 'allow', overrideBrowserWindowOptions: { webPreferences, autoHideMenuBar: false } };
     }
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -190,14 +224,14 @@ let tray = null;
 let pending = null; // { names, ownsLauncher, askedLogin } while waiting for a login
 
 // Logged out, Eyre redirects this to /~/login.
-async function isLoggedIn(port) {
-  const { state } = await probe(`http://localhost:${port}/apps/landscape`);
+async function isLoggedIn() {
+  const { state } = await probe(`${getOrigin()}/apps/landscape`);
   return state !== 'login' && state !== 'offline';
 }
 
 function openUnchained(name) {
   const url = unchained.readUnchained(ROOT, name);
-  if (url) openApp({ name, url: withPort([{ url }], getPort())[0].url });
+  if (url) openApp({ name, url: withOrigin([{ url }], getOrigin())[0].url });
 }
 
 function trayIcon() {
@@ -250,15 +284,15 @@ function leaveUnchained() {
 
 // Opens the pending apps if a ship is up and logged in; otherwise returns what is missing.
 async function tryPending() {
-  const port = getPort();
-  const ship = await urbit.probeUrbit(port);
+  const remote = getRemote();
+  const ship = await probeShip();
   if (!ship) return 'ship';
-  if (!(await isLoggedIn(port))) return 'login';
+  if (!(await isLoggedIn())) return 'login';
   if (!pending) return null;
   const { names, ownsLauncher } = pending;
   pending = null;
   isUnchained = true;
-  unchained.markSession(ROOT, { port, ship });
+  unchained.markSession(ROOT, remote ? { remote, ship } : { port: getPort(), ship });
   loginWindow()?.close();
   names.forEach(openUnchained);
   updateTray();
@@ -286,7 +320,7 @@ async function launchUnchained(names) {
   }
 }
 
-const openLogin = () => openApp({ name: 'login', url: `http://localhost:${getPort()}/~/login` }, { stealth: false });
+const openLogin = () => openApp({ name: 'login', url: `${getOrigin()}/~/login` }, { stealth: false });
 
 // Errors travel as { error } so the page can show the message as written.
 const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...a) => {
@@ -318,6 +352,27 @@ handle('ship:attach', async (text) => {
   if (!ship) throw new Error(`No Urbit is running on port ${port}. Try another port.`);
   setPort(port);
   return { ship };
+});
+
+handle('ship:attachRemote', async (text) => {
+  const origin = urbit.parseOrigin(text);
+  if (!origin) throw new Error('Enter an address such as https://urbit.example.com.');
+  if (isLocalUrl(origin)) throw new Error('That is this machine: use the port field for ships running here.');
+  const { ship, error } = await urbit.probeRemote(origin);
+  if (error) throw new Error(error);
+  setRemote(origin);
+  urbit.addRemote(ROOT, { origin, ship });
+  return { ship };
+});
+
+handle('ship:remotes', () => ({ remotes: urbit.readRemotes(ROOT) }));
+handle('ship:forgetRemote', (origin) => { urbit.removeRemote(ROOT, origin); return { ok: true }; });
+
+// Remote ships are left running; this just lets go of the windows and the unchained session.
+handle('ship:detach', () => {
+  leaveUnchained();
+  for (const win of windows.values()) win.close();
+  return { ok: true };
 });
 
 handle('ship:jumpstart', async (name, keySource) => {
@@ -387,7 +442,7 @@ handle('term:close', closeTerm);
 ipcMain.on('term:input', (_e, data) => term?.write(data));
 
 handle('apps:unchain', (name, url) => {
-  unchained.unchain(ROOT, { name, url });
+  unchained.unchain(ROOT, { name, url: toLocal(url, getPort()) }); // stored in localhost form
   updateTray();
   return { command: `lookinglass --unchained ${name}` };
 });
@@ -395,6 +450,7 @@ handle('apps:unchain', (name, url) => {
 handle('unchained:pending', () => ({ names: pending?.names || [] }));
 
 handle('ship:shutdown', async () => {
+  if (getRemote()) throw new Error('A remote ship is not shut down from here. Use Detach.');
   const port = getPort();
   const ship = await urbit.probeUrbit(port);
   if (!ship) throw new Error(`No Urbit is running on port ${port}.`);
@@ -414,12 +470,12 @@ handle('ship:shutdown', async () => {
 
 handle('apps:add', async (name, input) => {
   if (!config.isAppName(name)) throw new Error('Name may only contain letters, numbers and dashes.');
-  const url = config.appUrl(input, getPort());
+  const url = config.appUrl(input, getPort()); // the list holds localhost URLs
   if (!url) throw new Error('Enter a path such as /apps/graph-viz.');
   if (loadApps().some((a) => a.name === name)) throw new Error(`An app named ${name} already exists.`);
-  const { state, code } = await probe(url);
+  const { state, code } = await probe(withOrigin([{ url }], getOrigin())[0].url);
   if (state === 'login') throw new Error('Press Authenticate and log in first: until then Urbit cannot say whether a page exists.');
-  if (state === 'offline') throw new Error(`Nothing is answering on port ${getPort()}.`);
+  if (state === 'offline') throw new Error(`Nothing is answering at ${getRemote() || `port ${getPort()}`}.`);
   if (state !== 'up') throw new Error(`${url} does not exist or is broken (HTTP ${code}).`);
   config.addApp(listFile, { name, url });
   return { ok: true };
@@ -441,9 +497,8 @@ handle('stealth:set', (on) => {
 
 ipcMain.handle('apps:check', async () => {
   try {
-    const port = getPort();
-    const [ship, apps] = await Promise.all([urbit.probeUrbit(port), checkAll(loadApps())]);
-    return { file: listFile, port, ship, apps };
+    const [ship, apps] = await Promise.all([probeShip(), checkAll(loadApps())]);
+    return { file: listFile, port: getPort(), origin: getOrigin(), remote: !!getRemote(), ship, apps };
   } catch (err) {
     return { file: listFile, apps: [], error: err.message };
   }

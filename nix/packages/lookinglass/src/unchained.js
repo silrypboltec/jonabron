@@ -50,7 +50,8 @@ async function shackle(root, { probeUrbit, shutdown }) {
   const session = readSession(root);
   if (!session) return false;
   // After a reboot another ship may own the port; leave that one alone.
-  if (await probeUrbit(session.port) === session.ship) await shutdown(session.port);
+  // A remote ship is not ours to stop.
+  if (!session.remote && await probeUrbit(session.port) === session.ship) await shutdown(session.port);
   clearSession(root);
   return true;
 }

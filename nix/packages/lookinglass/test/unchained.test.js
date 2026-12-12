@@ -61,3 +61,12 @@ test('shackle keeps the marker if the ship will not stop', async () => {
   await assert.rejects(u.shackle(root, { probeUrbit: async () => '~zod', shutdown: async () => { throw new Error('stuck'); } }), /stuck/);
   assert.ok(u.readSession(root));
 });
+
+test('shackle never stops a remote ship, even if a local one has the same name', async () => {
+  const root = tmp();
+  u.markSession(root, { remote: 'https://urbit.example.com', ship: '~zod' });
+  const f = fakes('~zod');
+  assert.strictEqual(await u.shackle(root, f), true);
+  assert.deepStrictEqual(f.stopped, []);
+  assert.strictEqual(u.readSession(root), null);
+});

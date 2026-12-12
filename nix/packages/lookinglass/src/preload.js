@@ -24,5 +24,9 @@ contextBridge.exposeInMainWorld('lookinglass', {
     ipcRenderer.on('term:data', handler);
     return () => ipcRenderer.removeListener('term:data', handler);
   },
+  attachRemote: (address) => ipcRenderer.invoke('ship:attachRemote', address),
+  remotes: () => ipcRenderer.invoke('ship:remotes'),
+  forgetRemote: (origin) => ipcRenderer.invoke('ship:forgetRemote', origin),
+  detach: () => ipcRenderer.invoke('ship:detach'),
   shutdown: () => ipcRenderer.invoke('ship:shutdown'),
 });

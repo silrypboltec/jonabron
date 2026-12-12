@@ -22,12 +22,24 @@ function parseApps(markdown) {
 
 const isLoginUrl = (url) => new URL(url).pathname.startsWith('/~/login');
 
-// The list is written for one port; point it at whichever ship is in use.
-const withPort = (apps, port) => apps.map((a) => {
+// The list is written for localhost; point it at whichever ship is in use:
+// a local port, or any origin such as https://ship.example.com.
+const withOrigin = (apps, origin) => apps.map((a) => {
   const u = new URL(a.url);
-  u.port = String(port);
+  const o = new URL(origin);
+  u.protocol = o.protocol;
+  u.hostname = o.hostname;
+  u.port = o.port; // empty clears it, so the scheme's default applies
   return { ...a, url: u.href };
 });
+
+const withPort = (apps, port) => withOrigin(apps, `http://localhost:${port}`);
+
+// The inverse, for the files that only hold localhost URLs: keep the path.
+const toLocal = (url, port) => {
+  const u = new URL(url);
+  return `http://localhost:${port}${u.pathname}${u.search}`;
+};
 
 // Logged in, Eyre sends unknown paths to Landscape instead of returning 404.
 function isFallback(requested, redirect) {
@@ -44,4 +56,4 @@ function classify(status, redirectUrl) {
   return 'error';
 }
 
-module.exports = { parseApps, classify, isLocalUrl, isLoginUrl, withPort, isFallback };
+module.exports = { parseApps, classify, isLocalUrl, isLoginUrl, withPort, withOrigin, toLocal, isFallback };

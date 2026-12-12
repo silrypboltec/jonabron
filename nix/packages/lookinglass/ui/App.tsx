@@ -14,7 +14,11 @@ const lg: any = (window as any).lookinglass;
 type View = 'menu' | 'attach' | 'jumpstart' | 'boot' | 'starting' | 'apps' | 'terminal';
 type AppInfo = { name: string; url: string; state: string; code?: number };
 type Ship = { name: string; pier: string; port: number; ames?: number; started?: number };
-type Check = { apps?: AppInfo[]; file?: string; port?: number; ship?: string | null; error?: string };
+type Remote = { origin: string; ship: string };
+type Check = {
+  apps?: AppInfo[]; file?: string; port?: number; origin?: string; remote?: boolean; ship?: string | null; error?: string;
+};
+const hostOf = (origin: string) => new URL(origin).host;
 
 const LABELS: Record<string, string> = {
   up: 'running', login: 'login required', missing: 'not found', error: 'server error', offline: 'offline',
@@ -31,6 +35,7 @@ export function App() {
   const [waiting, setWaiting] = useState<string[]>([]);
   const [check, setCheck] = useState<Check | null>(null); // null: still checking
   const [ships, setShips] = useState<Ship[]>([]); // ships lookinglass started that are still running
+  const [remotes, setRemotes] = useState<Remote[]>([]); // addresses of hosted ships attached before
   const [termShip, setTermShip] = useState('');
   const [stealth, setStealth] = useState(false);
   const [shuttingDown, setShuttingDown] = useState(false);
@@ -39,9 +44,10 @@ export function App() {
 
   const refresh = useCallback(async () => {
     if (viewRef.current !== 'apps') return;
-    const [result, running] = await Promise.all([lg.check(), lg.running()]);
+    const [result, running, saved] = await Promise.all([lg.check(), lg.running(), lg.remotes()]);
     setCheck(result);
     setShips(running.ships || []);
+    setRemotes(saved.remotes || []);
   }, []);
 
   const go = useCallback((next: View) => {
@@ -100,6 +106,8 @@ export function App() {
 
   return (
     <EvaShell theme="original">
+      {/* The frame: an outline around the very edge of the window, on every screen. */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-[200] border-2 border-(--eu-accent)" />
       <main className="flex-1 p-5">
         {view === 'menu' && <Menu go={go} waiting={waiting} />}
         {view === 'attach' && <Attach go={go} error={error} setError={setError} />}
@@ -109,7 +117,7 @@ export function App() {
         {view === 'terminal' && <TerminalView go={go} ship={termShip} />}
         {view === 'apps' && (
           <Apps
-            go={go} openTerminal={(ship) => { setTermShip(ship); go('terminal'); }} ships={ships} check={check} setCheck={setCheck} refresh={refresh} error={error} setError={setError}
+            go={go} openTerminal={(ship) => { setTermShip(ship); go('terminal'); }} ships={ships} remotes={remotes} check={check} setCheck={setCheck} refresh={refresh} error={error} setError={setError}
             note={note} setNote={setNote} stealth={stealth} setStealth={setStealth}
             shuttingDown={shuttingDown} shutdown={shutdown}
           />
@@ -141,11 +149,17 @@ function Menu({ go, waiting }: Nav & { waiting: string[] }) {
 
 function Attach({ go, error, setError }: Nav & Errors) {
   const [port, setPort] = useState('');
+  const [address, setAddress] = useState('');
+  const [connecting, setConnecting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [ships, setShips] = useState<{ name: string; port: number }[]>([]);
+  const [remotes, setRemotes] = useState<Remote[]>([]);
 
-  // Ships that lookinglass started and that are still running.
-  useEffect(() => { lg.running().then((r: any) => setShips(r.ships || [])); }, []);
+  // Ships that lookinglass started and that are still running, and hosted ships attached before.
+  useEffect(() => {
+    lg.running().then((r: any) => setShips(r.ships || []));
+    lg.remotes().then((r: any) => setRemotes(r.remotes || []));
+  }, []);
 
   async function attach(text: string) {
     setError('');
@@ -153,6 +167,20 @@ function Attach({ go, error, setError }: Nav & Errors) {
     if (!err) return go('apps');
     setError(err);
     input.current?.select();
+  }
+
+  async function attachRemote(text: string) {
+    setError('');
+    setConnecting(true);
+    const { error: err } = await lg.attachRemote(text);
+    setConnecting(false);
+    if (err) return setError(err);
+    go('apps');
+  }
+
+  async function forget(origin: string) {
+    await lg.forgetRemote(origin);
+    setRemotes((list) => list.filter((r) => r.origin !== origin));
   }
 
   return (
@@ -164,11 +192,27 @@ function Attach({ go, error, setError }: Nav & Errors) {
             onChange={(e) => setPort(e.target.value)} />
         </Field>
         <Button variant="primary" type="submit">Attach</Button>
-        <Button onClick={() => go('menu')}>Back</Button>
       </form>
+      <form className="flex w-80 flex-col gap-2.5"
+        onSubmit={(e: FormEvent) => { e.preventDefault(); attachRemote(address); }}>
+        <Field label="Or the address of a hosted Urbit" htmlFor="address">
+          <Input id="address" type="text" placeholder="https://urbit.example.com" spellCheck={false} required value={address}
+            onChange={(e) => setAddress(e.target.value)} />
+        </Field>
+        <Button variant="primary" type="submit" disabled={connecting}>{connecting ? 'Connecting…' : 'Attach remote'}</Button>
+      </form>
+      <Button className="w-80" onClick={() => go('menu')}>Back</Button>
       <div className="flex w-80 flex-col gap-2.5">
         {ships.map(({ name, port: p }) => (
           <Button key={name} onClick={() => attach(String(p))}>{name} — port {p}</Button>
+        ))}
+        {remotes.map(({ origin, ship }) => (
+          <div key={origin} className="flex gap-2">
+            <Button className="min-w-0 flex-1" title={origin} onClick={() => attachRemote(origin)}>
+              <span className="truncate">{ship} — {hostOf(origin)}</span>
+            </Button>
+            <Button aria-label={`Forget ${origin}`} title="Forget this address" onClick={() => forget(origin)}>×</Button>
+          </div>
         ))}
       </div>
       <Err>{error}</Err>
@@ -284,13 +328,13 @@ function Starting({ go, start }: Nav & { start: { title: string; output: string;
 }
 
 type AppsProps = Nav & Errors & {
-  openTerminal: (ship: string) => void; ships: Ship[]; check: Check | null; setCheck: (f: (c: Check | null) => Check | null) => void; refresh: () => void;
+  openTerminal: (ship: string) => void; ships: Ship[]; remotes: Remote[]; check: Check | null; setCheck: (f: (c: Check | null) => Check | null) => void; refresh: () => void;
   note: string; setNote: (n: string) => void; stealth: boolean; setStealth: (on: boolean) => void;
   shuttingDown: boolean; shutdown: () => void;
 };
 
 function Apps(p: AppsProps) {
-  const { go, openTerminal, ships, check, setCheck, refresh, error, setError, note, setNote, stealth, setStealth } = p;
+  const { go, openTerminal, ships, remotes, check, setCheck, refresh, error, setError, note, setNote, stealth, setStealth } = p;
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [addName, setAddName] = useState('');
@@ -315,12 +359,22 @@ function Apps(p: AppsProps) {
     if (open) setTimeout(() => nameInput.current?.focus());
   };
 
-  const selected = ships.find((s) => s.port === check?.port);
+  const remote = !!check?.remote;
+  const selected = remote ? undefined : ships.find((s) => s.port === check?.port);
+
+  // Local ships and remembered hosted ones, in one list.
+  const choices = [
+    ...ships.map((s) => ({ value: `local:${s.port}`, label: `${s.name} — port ${s.port}` })),
+    ...remotes.map((r) => ({ value: `remote:${r.origin}`, label: `${r.ship} — ${hostOf(r.origin)}` })),
+  ];
+  const current = remote ? `remote:${check?.origin}` : selected ? `local:${selected.port}` : undefined;
 
   // Switching ship re-points every app (and closes the open app windows).
-  async function switchShip(port: string) {
+  async function switchShip(choice: string) {
     setError('');
-    const { error: err } = await lg.attach(port);
+    const [kind, ...rest] = choice.split(':');
+    const target = rest.join(':');
+    const { error: err } = kind === 'remote' ? await lg.attachRemote(target) : await lg.attach(target);
     if (err) return setError(err);
     setCheck(null);
     refresh();
@@ -335,10 +389,10 @@ function Apps(p: AppsProps) {
       <header className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Title>lookinglass</Title>
-          {ships.length > 1 && (
+          {choices.length > 1 && (
             <Select
-              items={ships.map((s) => ({ value: String(s.port), label: `${s.name} — port ${s.port}` }))}
-              value={selected ? String(selected.port) : undefined}
+              items={choices}
+              value={choices.some((c) => c.value === current) ? current : undefined}
               onValueChange={(v: string) => switchShip(v)}
               placeholder="Select a ship"
             >
@@ -348,10 +402,8 @@ function Apps(p: AppsProps) {
               </SelectTrigger>
               <SelectContent className="eu-select-content">
                 <SelectList className="eu-select-list">
-                  {ships.map((s) => (
-                    <SelectItem key={s.pier} value={String(s.port)} className="eu-select-item">
-                      {s.name} — port {s.port}
-                    </SelectItem>
+                  {choices.map((c) => (
+                    <SelectItem key={c.value} value={c.value} className="eu-select-item">{c.label}</SelectItem>
                   ))}
                 </SelectList>
               </SelectContent>
@@ -363,6 +415,7 @@ function Apps(p: AppsProps) {
           <Button onClick={() => go('menu')}>Menu</Button>
           <Button onClick={refresh}>Refresh</Button>
           <Button onClick={() => lg.authenticate()}>Authenticate</Button>
+          <Button onClick={() => window.close()}>Close</Button>
         </div>
       </header>
 
@@ -373,7 +426,9 @@ function Apps(p: AppsProps) {
       ) : (
         <div className="mb-3">
           <div className="grid grid-cols-2 gap-2 border border-(--eu-border-soft) bg-(--eu-surface) sm:grid-cols-4">
-            {check.ship ? (
+            {check.ship && remote ? (
+              <EvaStatTile label="SHIP" value={check.ship} tone="ok" caption="hosted ship" />
+            ) : check.ship ? (
               <button type="button" className="cursor-pointer text-left hover:bg-(--eu-surface-2)"
                 title="Open this ship's terminal (run +code there to log in)" onClick={() => openTerminal(selected?.pier ?? check.ship!)}>
                 <EvaStatTile label="SHIP" value={check.ship} tone="ok" caption="open terminal ▸" />
@@ -381,7 +436,13 @@ function Apps(p: AppsProps) {
             ) : (
               <EvaStatTile label="SHIP" value="No Urbit" tone="warn" caption="" />
             )}
-            <EvaStatTile label="PORT" value={check.port} caption="" />
+            {remote ? (
+              <div className="min-w-0 overflow-hidden [&_b]:text-[26px]" title={check.origin}>
+                <EvaStatTile label="HOST" value={hostOf(check.origin!)} caption="" />
+              </div>
+            ) : (
+              <EvaStatTile label="PORT" value={check.port} caption="" />
+            )}
             <EvaStatTile label="APPS" value={apps.length} caption={`${count('up')} running`} />
             <EvaStatTile label="LOGIN" value={count('login')} tone={count('login') ? 'warn' : 'default'}
               caption={count('login') ? 'press Authenticate' : 'none needed'} />
@@ -479,9 +540,16 @@ function Apps(p: AppsProps) {
           <span className="eu-switch-thumb" />
         </button>
       </label>
-      <Button variant="emergency" className="fixed right-5 bottom-5" disabled={p.shuttingDown} onClick={p.shutdown}>
-        Shutdown
-      </Button>
+      {remote ? (
+        <Button className="fixed right-5 bottom-5" title="Let go of this ship; it keeps running"
+          onClick={async () => { await lg.detach(); go('menu'); }}>
+          Detach
+        </Button>
+      ) : (
+        <Button variant="emergency" className="fixed right-5 bottom-5" disabled={p.shuttingDown} onClick={p.shutdown}>
+          Shutdown
+        </Button>
+      )}
     </section>
   );
 }

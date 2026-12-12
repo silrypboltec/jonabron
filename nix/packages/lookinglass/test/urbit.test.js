@@ -134,3 +134,40 @@ test('a ship launched with a terminal can be talked to over its socket', { skip:
   assert.ok(!fs.existsSync(sock), 'socket is removed when the ship exits');
   assert.match(u.tail(log), /got:ping/);
 });
+
+test('parses addresses of ships at another origin', () => {
+  assert.equal(u.parseOrigin('urbit.example.com'), 'https://urbit.example.com');
+  assert.equal(u.parseOrigin(' https://urbit.example.com/apps/landscape '), 'https://urbit.example.com');
+  assert.equal(u.parseOrigin('http://192.168.1.5:8080/'), 'http://192.168.1.5:8080');
+  for (const bad of ['', '  ', 'ftp://x.org', 'https://u:p@x.org', 'https://']) assert.equal(u.parseOrigin(bad), null, bad);
+});
+
+test('probes a remote ship by its answer, whatever the Server header says', async () => {
+  const ok = await serve({ server: 'nginx' }, '~sampel-palnet\n');
+  const notFound = http.createServer((_q, res) => { res.writeHead(404); res.end('nope'); });
+  const moved = http.createServer((_q, res) => { res.writeHead(301, { location: 'https://x.example/' }); res.end(); });
+  const html = await serve({}, '<html>~not a ship</html>');
+  await new Promise((r) => notFound.listen(0, '127.0.0.1', r));
+  await new Promise((r) => moved.listen(0, '127.0.0.1', r));
+  const at = (s) => `http://127.0.0.1:${s.address().port}`;
+  try {
+    assert.deepEqual(await u.probeRemote(at(ok)), { ship: '~sampel-palnet' });
+    assert.match((await u.probeRemote(at(notFound))).error, /does not look like an Urbit ship \(HTTP 404\)/);
+    assert.match((await u.probeRemote(at(moved))).error, /redirects to https:\/\/x\.example\//);
+    assert.match((await u.probeRemote(at(html))).error, /does not look like/);
+    assert.match((await u.probeRemote('http://127.0.0.1:1')).error, /Cannot reach/);
+  } finally {
+    for (const s of [ok, notFound, moved, html]) s.close();
+  }
+});
+
+test('remembers remote addresses once each', () => {
+  const root = tmp();
+  assert.deepEqual(u.readRemotes(root), []);
+  u.addRemote(root, { origin: 'https://a.example.com', ship: '~zod' });
+  u.addRemote(root, { origin: 'https://b.example.com', ship: '~nec' });
+  u.addRemote(root, { origin: 'https://a.example.com', ship: '~bud' });
+  assert.deepEqual(u.readRemotes(root).map((r) => r.ship).sort(), ['~bud', '~nec']);
+  u.removeRemote(root, 'https://b.example.com');
+  assert.deepEqual(u.readRemotes(root), [{ origin: 'https://a.example.com', ship: '~bud' }]);
+});

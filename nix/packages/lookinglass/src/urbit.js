@@ -1,6 +1,7 @@
 // Everything that touches ships. No Electron imports, so plain node can test it.
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -51,6 +52,68 @@ const portInUse = (port) => new Promise((resolve) => {
   socket.once('connect', () => { socket.destroy(); resolve(true); });
   socket.once('error', () => resolve(false));
 });
+
+// ---- Ships at another address (hosted, on the LAN, ...) ----
+
+// "urbit.example.com" or "https://urbit.example.com/" -> "https://urbit.example.com"; null if unusable.
+function parseOrigin(text) {
+  let t = String(text).trim();
+  if (!t) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = `https://${t}`;
+  try {
+    const u = new URL(t);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname || u.username || u.password) return null;
+    return u.origin;
+  } catch { return null; }
+}
+
+// Behind a proxy the Server header may be rewritten, so go by the answer alone: a bare @p.
+const SHIP_NAME = /^~[a-z]+(?:-{1,2}[a-z]+)*$/;
+
+// Resolves { ship } if an Urbit answers at the origin, else { error } saying why.
+function probeRemote(origin, timeout = 8000) {
+  const client = origin.startsWith('https:') ? https : http;
+  return new Promise((resolve) => {
+    const req = client.get(`${origin}/~/host`, { timeout, agent: false }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400) {
+        res.resume();
+        return resolve({ error: `${origin} redirects to ${res.headers.location || 'another address'}. Use that address instead.` });
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (body.length < 200) body += c; });
+      res.on('end', () => {
+        const text = body.trim();
+        resolve(res.statusCode === 200 && SHIP_NAME.test(text)
+          ? { ship: text }
+          : { error: `${origin} does not look like an Urbit ship (HTTP ${res.statusCode}).` });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timed out')));
+    req.on('error', (err) => resolve({ error: `Cannot reach ${origin}: ${err.message}` }));
+  });
+}
+
+// Remembered addresses: [{ origin, ship }] in <root>/remotes.json.
+const remotesFile = (root) => path.join(root, 'remotes.json');
+
+function readRemotes(root) {
+  try {
+    const list = JSON.parse(fs.readFileSync(remotesFile(root), 'utf8'));
+    return Array.isArray(list) ? list.filter((r) => r && parseOrigin(r.origin) === r.origin) : [];
+  } catch { return []; }
+}
+
+function writeRemotes(root, list) {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(remotesFile(root), `${JSON.stringify(list, null, 1)}\n`);
+}
+
+function addRemote(root, { origin, ship }) {
+  writeRemotes(root, [...readRemotes(root).filter((r) => r.origin !== origin), { origin, ship }]);
+}
+
+const removeRemote = (root, origin) => writeRemotes(root, readRemotes(root).filter((r) => r.origin !== origin));
 
 // Linux only: port -> listening socket inode -> process holding that socket.
 function findListenerPid(port) {
@@ -198,6 +261,6 @@ function tail(file, lines = 12) {
 }
 
 module.exports = {
-  dirs, ensureDirs, isPlanetName, parsePort, termSocket, launchTerminal, DEFAULT_AMES_PORT, recordRunning, runningShips, probeUrbit, portInUse, findListenerPid,
+  dirs, ensureDirs, isPlanetName, parsePort, parseOrigin, probeRemote, readRemotes, addRemote, removeRemote, termSocket, launchTerminal, DEFAULT_AMES_PORT, recordRunning, runningShips, probeUrbit, portInUse, findListenerPid,
   shutdown, listPiers, installKey, jumpstartArgs, bootArgs, launch, tail,
 };

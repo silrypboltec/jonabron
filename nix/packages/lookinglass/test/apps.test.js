@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseApps, classify, withPort, isFallback } = require('../src/apps');
+const A = require('../src/apps');
+const { parseApps, classify, withPort, isFallback } = A;
 
 const table = `
 |-------------------------------|-------|
@@ -43,4 +44,13 @@ test('treats a redirect to the Landscape fallback as missing', () => {
   assert.ok(!isFallback('http://localhost:8080/apps/landscape', 'http://localhost:8080/apps/landscape/'));
   assert.ok(!isFallback('http://localhost:8080/', 'http://localhost:8080/apps/landscape/'));
   assert.ok(!isFallback('http://localhost:8080/docs', 'http://localhost:8080/docs/public'));
+});
+
+test('points the app list at another origin', () => {
+  const apps = [{ name: 'docs', url: 'http://localhost:8080/apps/docs?x=1' }];
+  assert.equal(A.withOrigin(apps, 'https://urbit.example.com')[0].url, 'https://urbit.example.com/apps/docs?x=1');
+  assert.equal(A.withOrigin(apps, 'http://192.168.1.5:9000')[0].url, 'http://192.168.1.5:9000/apps/docs?x=1');
+  assert.equal(A.withOrigin(apps, 'http://localhost:8081')[0].url, 'http://localhost:8081/apps/docs?x=1');
+  assert.equal(A.withPort(apps, 8082)[0].url, 'http://localhost:8082/apps/docs?x=1');
+  assert.equal(A.toLocal('https://urbit.example.com/apps/docs?x=1', 8080), 'http://localhost:8080/apps/docs?x=1');
 });
