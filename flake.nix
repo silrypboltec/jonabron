@@ -14,7 +14,9 @@
       system = "x86_64-linux";
       inherit config;
     };
-    grok-bot = pkgs.callPackage ./nix/packages/grok-bot/default.nix { };
+    grok-bots = pkgs.callPackage ./nix/packages/grok-bot/default.nix { };
+    grok-bot = grok-bots.grok-bot;
+    grok-bot-impure = grok-bots.grok-bot-impure;
     walletinfo = pkgs.callPackage ./nix/packages/walletinfo/default.nix { };
     amigaos-retro-modern = pkgs.callPackage ./nix/packages/amigaos-retro-modern/default.nix { };
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
@@ -58,6 +60,7 @@
   {
     packages.x86_64-linux = {
       grok-bot = grok-bot;
+      grok-bot-impure = grok-bot-impure;
       lookinglass = lookinglass;
       urbit-sigil = urbit-sigil;
       pallas = pallas;
