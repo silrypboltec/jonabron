@@ -119,6 +119,14 @@
           mainProgram = "grok-bot";
         };
       };
+      grok-bot-impure = {
+        type = "app";
+        program = "${grok-bot-impure}/bin/grok-bot";
+        meta = {
+          description = "AI teammates that get work done.";
+          mainProgram = "grok-bot";
+        };
+      };
       plowmob = {
         type = "app";
         program = "${plowmob}/bin/plowmob";
@@ -306,6 +314,7 @@
       ratctl-udevrules = ratctl-udevrules;
       talon = talon;
       grok-bot = grok-bot;
+      grok-bot-impure = grok-bot-impure;
       pallas = pallas;
       ratctl = ratctl;
       badwolf = badwolf;
