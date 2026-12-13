@@ -14,6 +14,7 @@
       system = "x86_64-linux";
       inherit config;
     };
+    grok-bot = pkgs.callPackage ./nix/packages/grok-bot/default.nix { };
     walletinfo = pkgs.callPackage ./nix/packages/walletinfo/default.nix { };
     amigaos-retro-modern = pkgs.callPackage ./nix/packages/amigaos-retro-modern/default.nix { };
     amiga-classic-red = pkgs.callPackage ./nix/packages/amiga-classic-red/default.nix { };
@@ -56,6 +57,7 @@
   in
   {
     packages.x86_64-linux = {
+      grok-bot = grok-bot;
       lookinglass = lookinglass;
       urbit-sigil = urbit-sigil;
       pallas = pallas;
@@ -104,6 +106,14 @@
         meta = {
           description = "Desktop Wrapper for Urbit's Localhost Web Apps.";
           mainProgram = "lookinglass";
+        };
+      };
+      grok-bot = {
+        type = "app";
+        program = "${grok-bot}/bin/grok-bot";
+        meta = {
+          description = "AI teammates that get work done.";
+          mainProgram = "grok-bot";
         };
       };
       plowmob = {
@@ -292,6 +302,7 @@
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
       talon = talon;
+      grok-bot = grok-bot;
       pallas = pallas;
       ratctl = ratctl;
       badwolf = badwolf;
