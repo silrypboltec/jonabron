@@ -32,6 +32,7 @@
     epdfinfo = pkgs.callPackage ./nix/packages/epdfinfo/default.nix { };
     cartographcf-font = pkgs.callPackage ./nix/packages/cartographcf-font/default.nix { };
     osu-lazer-appimage = pkgs.callPackage ./nix/packages/osu-lazer-appimage/default.nix { };
+    eromedownloader = pkgs.callPackage ./nix/packages/eromedownloader/default.nix { };
     gnutypewriter-font = pkgs.callPackage ./nix/packages/gnutypewriter-font/default.nix { };
     jonafonts = pkgs.callPackage ./nix/packages/jonafonts/default.nix { };
     hunimal = pkgs.callPackage ./nix/packages/hunimal-font/default.nix { };
@@ -63,6 +64,7 @@
       grok-bot-impure = grok-bot-impure;
       lookinglass = lookinglass;
       urbit-sigil = urbit-sigil;
+      eromedownloader = eromedownloader;
       pallas = pallas;
       plowmob = plowmob;
       how2 = how2;
@@ -347,6 +349,7 @@
       image-text-extractor = image-text-extractor;
       arrowvortex = arrowvortex;
       pybrowse = pybrowse;
+      eromedownloader = eromedownloader;
       milk-grub-theme = milk-grub-theme;
       gamemode-manager = gamemode-manager;
       desktopancs = desktopancs;
