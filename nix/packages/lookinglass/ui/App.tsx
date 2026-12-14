@@ -6,7 +6,8 @@ import { EvaProgress } from '@/components/evangelion/progress';
 import { EvaCountdownDigits } from '@/components/evangelion/seven-seg';
 import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import { EvaStatTile, EvaStatusPlate, type EvaStatusTone } from '@/components/evangelion/sync';
-import { Button, Center, Err, Field, Input, Title } from './ui';
+import { Button, Center, Err, Field, Footer, Input, Sigil, Title } from './ui';
+import logo from './assets/logo.jpg';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const lg: any = (window as any).lookinglass;
@@ -109,7 +110,7 @@ export function App() {
   }
 
   return (
-    <EvaShell theme="original">
+    <EvaShell theme="fogbus">
       {/* The frame: an outline around the very edge of the window, on every screen. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[200] border-2 border-(--eu-accent)" />
       <main className="flex-1 p-5">
@@ -127,6 +128,7 @@ export function App() {
           />
         )}
       </main>
+      <Footer />
     </EvaShell>
   );
 }
@@ -139,6 +141,7 @@ function Menu({ go, waiting, canReturn }: Nav & { waiting: string[]; canReturn: 
   return (
     <Center>
       {!lg.service && <Button className="fixed right-5 top-5" onClick={() => window.close()}>Close</Button>}
+      <img src={logo} alt="Fogbus Bismut Corporation" width={132} height={132} className="block border-2 border-(--eu-border)" />
       <Title>lookinglass</Title>
       {waiting.length > 0 && (
         <p className="m-0 text-center text-(--eu-muted) font-(family-name:--eva-mono)">
@@ -599,6 +602,7 @@ function Apps(p: AppsProps) {
     <section className="pb-16">
       <header className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
+          <Sigil className="size-10" />
           <Title>lookinglass</Title>
           {shipSelect}
           {selected?.started && <Uptime started={selected.started} />}
@@ -739,8 +743,8 @@ function TerminalView({ go, ship }: Nav & { ship: string }) {
 
   useEffect(() => {
     const term = new Terminal({
-      cols: 90, rows: 30, cursorBlink: true, fontSize: 12, fontFamily: '"Share Tech Mono", monospace',
-      theme: { background: '#060405', foreground: '#f4e8dc', cursor: '#f08724', selectionBackground: '#f0872466' },
+      cols: 90, rows: 30, cursorBlink: true, fontSize: 12, fontFamily: '"JetBrains Mono", monospace',
+      theme: { background: '#24284d', foreground: '#f4f0e6', cursor: '#f4f0e6', selectionBackground: '#6971a5aa' },
     });
     term.open(host.current!);
     term.focus();
@@ -757,7 +761,7 @@ function TerminalView({ go, ship }: Nav & { ship: string }) {
         <Button onClick={() => go('apps')}>Back</Button>
       </header>
       <Err>{error}</Err>
-      <div ref={host} hidden={!!error} className="max-w-full overflow-auto border-2 border-(--eu-border-soft) bg-[#060405] p-2" />
+      <div ref={host} hidden={!!error} className="max-w-full overflow-auto border-2 border-(--eu-border-soft) bg-[#24284d] p-2" />
     </section>
   );
 }

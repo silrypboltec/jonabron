@@ -28,8 +28,8 @@ export function EvaShell({
       <div
         className={className ? `eu-shell ${className}` : "eu-shell"}
         data-theme={theme === "original" ? "amber" : theme}
-        data-fui={theme === "original" ? undefined : ""}
-        data-halation={!postProcessing || theme === "mono" ? "off" : "on"}
+        data-fui={theme === "original" || theme === "fogbus" ? undefined : ""}
+        data-halation={!postProcessing || theme === "mono" || theme === "fogbus" ? "off" : "on"}
       >
         <EvaThemeProvider value={theme}>
           <EvaPostProvider enabled={postProcessing}>{children}</EvaPostProvider>

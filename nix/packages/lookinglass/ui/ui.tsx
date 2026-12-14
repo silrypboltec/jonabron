@@ -31,5 +31,18 @@ export const Err = ({ children }: { children?: ReactNode }) => (
 );
 
 export const Center = ({ children }: { children: ReactNode }) => (
-  <section className="flex min-h-[calc(100dvh-40px)] flex-col items-center justify-center gap-3">{children}</section>
+  <section className="flex min-h-[calc(100dvh-96px)] flex-col items-center justify-center gap-3">{children}</section>
+);
+
+// Brand sigil of ~fogbus-bismut, drawn in the current text colour (see .fb-sigil).
+export const Sigil = ({ className = '' }: { className?: string }) => (
+  <span role="img" aria-label="~fogbus-bismut sigil" className={`fb-sigil ${className}`} />
+);
+
+export const Footer = () => (
+  <footer className="fb-footer">
+    <span>© 2026 <b>Fogbus Bismut Corporation</b></span>
+    <span>~fogbus-bismut</span>
+    <span>A brighter tomorrow, together.</span>
+  </footer>
 );

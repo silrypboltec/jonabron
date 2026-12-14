@@ -11,6 +11,11 @@
 @import "@fontsource/archivo/latin-400.css";
 @import "@fontsource/courier-prime/latin-400.css";
 @import "@fontsource/courier-prime/latin-700.css";
+@import "@fontsource/dm-sans/latin-400.css";
+@import "@fontsource/dm-sans/latin-500.css";
+@import "@fontsource/dm-sans/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
 
 .eva-root {
   --eva-mincho: "Shippori Mincho B1";

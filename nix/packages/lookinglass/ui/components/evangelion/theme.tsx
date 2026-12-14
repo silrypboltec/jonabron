@@ -18,12 +18,13 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
  * to `.eu-shell[data-fui]`. The two canvases can't read CSS, so they take a
  * skin (colours and stroke weights) from this file instead.
  */
-export type EvaTheme = "original" | "modern" | "mono";
+export type EvaTheme = "original" | "modern" | "mono" | "fogbus";
 
 export const EVA_THEMES: { id: EvaTheme; label: string }[] = [
   { id: "original", label: "Original" },
   { id: "modern", label: "Modern" },
   { id: "mono", label: "Mono" },
+  { id: "fogbus", label: "Fogbus" },
 ];
 
 /**
@@ -50,7 +51,7 @@ export type FieldSkin = {
   grille: [number, number];
 };
 
-export const FIELD_SKIN: Record<EvaTheme, FieldSkin> = {
+const FIELD_SKIN_BASE: Record<Exclude<EvaTheme, "fogbus">, FieldSkin> = {
   original: {
     spreadBg: "#050506",
     spreadWire: "rgba(132, 138, 150, 0.5)",
@@ -99,6 +100,7 @@ export const FIELD_SKIN: Record<EvaTheme, FieldSkin> = {
     grille: [0, 0],
   },
 };
+export const FIELD_SKIN: Record<EvaTheme, FieldSkin> = { ...FIELD_SKIN_BASE, fogbus: FIELD_SKIN_BASE.original };
 
 export type HarmonicsSkin = {
   /** a colour, or "transparent" to let the card behind show through */
@@ -121,7 +123,7 @@ export type HarmonicsSkin = {
   font: string;
 };
 
-export const HARMONICS_SKIN: Record<EvaTheme, HarmonicsSkin> = {
+const HARMONICS_SKIN_BASE: Record<Exclude<EvaTheme, "fogbus">, HarmonicsSkin> = {
   original: {
     bg: "#060405",
     cross: "rgba(244, 232, 220, 0.72)",
@@ -165,6 +167,8 @@ export const HARMONICS_SKIN: Record<EvaTheme, HarmonicsSkin> = {
     font: "500 9px {wide}, sans-serif",
   },
 };
+/** The canvases are not used by the brand theme; it draws like the original. */
+export const HARMONICS_SKIN: Record<EvaTheme, HarmonicsSkin> = { ...HARMONICS_SKIN_BASE, fogbus: HARMONICS_SKIN_BASE.original };
 
 const Ctx = createContext<EvaTheme>("original");
 export const EvaThemeProvider = Ctx.Provider;

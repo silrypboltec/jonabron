@@ -21,7 +21,7 @@ let
 in
 pkgs.buildNpmPackage {
   pname = "lookinglass";
-  version = "0.1.4";
+  version = "0.1.5";
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -34,7 +34,7 @@ pkgs.buildNpmPackage {
     ];
   };
   # The React UI (ui/) is built with Vite into dist/; Electron comes from nixpkgs.
-  npmDepsHash = "sha256-cHIt257xtz7/HH6HgcejNzHEhXkMwr7tna4LENv3Zrk=";
+  npmDepsHash = "sha256-TwbZBN7cLqEPflbKcSK2psYfG4LL9wruvHPcBOhcfI8=";
   dontNpmInstall = true;
   nativeBuildInputs = with pkgs; [
     makeWrapper
@@ -66,12 +66,13 @@ pkgs.buildNpmPackage {
       name = "lookinglass";
       desktopName = "lookinglass";
       exec = "lookinglass";
-      comment = "Desktop Wrapper for Local Urbit Desks.";
+      comment = "Urbit Wrapper and Interface for the new Generation.";
       categories = [ "Network" ];
     })
   ];
+  passthru.company = "Fogbus Bismut Corporation";
   meta = {
-    description = "Desktop Wrapper for Local Urbit Desks.";
+    description = "Urbit Wrapper and Interface for the new Generation.";
     mainProgram = "lookinglass";
     maintaintainers = with lib; [
       maintainers.silrypboltec

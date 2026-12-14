@@ -1,7 +1,7 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
- - lookinglass: app: Desktop Wrapper for Local Urbit Desks.
+ - lookinglass: app: Urbit Wrapper and Interface for the new Generation.
  - grok-bot: app: AI teammates that get work done.
  - grok-bot-impure: app: AI teammates that get work done. (Always dynamically the latest release version.)
  - talon: app: Native chat client for Urbit — Android, Linux, macOS, Windows.

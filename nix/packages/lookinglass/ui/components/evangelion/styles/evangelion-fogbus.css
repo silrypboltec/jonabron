@@ -1,0 +1,130 @@
+/* Fogbus Bismut Corporation brand theme (BRAND.md).
+   Same components and geometry as the original EVA-UI theme; only colours,
+   type and finish change. Loaded last, scoped to data-theme="fogbus".
+   Palette: Deep Slate Indigo #383E75 (ink), Muted Periwinkle #6971A5
+   (secondary), Warm Off-White #F4F0E6 (canvas), Soft Cream #EBE5D8 (cards),
+   Bismut Dark #24284D (terminal, instruments). The brand has no alarm or
+   warning hue, so brick #B4432F and ochre #9A6B1E are added for those states. */
+
+.eu-shell[data-theme="fogbus"] {
+  --fb-indigo: #383e75;
+  --fb-peri: #6971a5;
+  --fb-paper: #f4f0e6;
+  --fb-cream: #ebe5d8;
+  --fb-cream-2: #e0d9c8;
+  --fb-dark: #24284d;
+  --fb-brick: #b4432f;
+  --fb-ochre: #9a6b1e;
+
+  --eu-bg: var(--fb-paper);
+  --eu-surface: var(--fb-cream);
+  --eu-surface-2: var(--fb-cream-2);
+  --eu-accent: var(--fb-indigo);
+  --eu-accent-ink: var(--fb-paper);
+  --eu-border: var(--fb-indigo);
+  --eu-border-soft: rgba(105, 113, 165, 0.55);
+  --eu-ink: var(--fb-indigo);
+  --eu-muted: var(--fb-peri);
+  --eu-mint: var(--fb-indigo);
+  --eu-alert: var(--fb-brick);
+  --eu-alert-lift: var(--fb-paper);
+  --eu-blue: var(--fb-peri);
+  --eu-glow: none;
+  --eu-alert-glow: none;
+
+  --eva-telop: "DM Sans", "Inter", "Helvetica Neue", sans-serif;
+  --eva-display: "DM Sans", "Inter", "Helvetica Neue", sans-serif;
+  --eva-wide: "DM Sans", "Inter", "Helvetica Neue", sans-serif;
+  --eva-serif: "DM Sans", "Inter", "Helvetica Neue", sans-serif;
+  --eva-mincho: "DM Sans", "Inter", sans-serif;
+  --eva-mono: "JetBrains Mono", "SF Mono", "Fira Code", monospace;
+  --eva-type: "JetBrains Mono", "SF Mono", "Fira Code", monospace;
+  font-family: var(--eva-telop);
+  position: relative;
+}
+.eu-shell[data-theme="fogbus"] ::selection { background: var(--fb-indigo); color: var(--fb-paper); }
+body:has(.eu-shell[data-theme="fogbus"]) { background-color: #f4f0e6; color: #383e75; }
+.eva-root:has(.eu-shell[data-theme="fogbus"]) { background: #f4f0e6; color: #383e75; }
+
+/* paper grain: riso-style speckle over everything, never intercepting input */
+.eu-shell[data-theme="fogbus"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+  background: url("../../../assets/grain.svg");
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+
+/* sharp corners, no shadows */
+.eu-shell[data-theme="fogbus"] :is(.eu-sync-title, .eu-btn, .eu-input, .eu-select-trigger, .eu-select-content) { border-radius: 0; }
+.eu-shell[data-theme="fogbus"] .eu-btn:not(:disabled):hover { filter: none; background: var(--fb-cream-2); }
+.eu-shell[data-theme="fogbus"] .eu-btn[data-variant="primary"]:not(:disabled):hover { background: var(--fb-dark); }
+.eu-shell[data-theme="fogbus"] .eu-btn[data-variant="emergency"] { border-color: var(--fb-brick); }
+.eu-shell[data-theme="fogbus"] .eu-btn[data-variant="monolith"] { border-color: var(--fb-dark); background: var(--fb-dark); color: var(--fb-paper); }
+.eu-shell[data-theme="fogbus"] .eu-select-item[data-selected] { background: var(--fb-cream-2); }
+
+.eu-shell[data-theme="fogbus"] .eu-switch[data-checked],
+.eu-shell[data-theme="fogbus"] .eu-switch[aria-checked="true"] { background: rgba(56, 62, 117, 0.16); }
+
+/* status plates and stat tiles */
+.eu-shell[data-theme="fogbus"] :is(.eu-sync, .eu-sync-part) {
+  --sy-frame: var(--fb-indigo);
+  --sy-frame-soft: rgba(105, 113, 165, 0.5);
+  --sy-grid: rgba(105, 113, 165, 0.25);
+  --sy-ink: var(--fb-indigo);
+  --sy-muted: var(--fb-peri);
+  --sy-bg: var(--fb-paper);
+  --sy-ref: var(--fb-indigo);
+  --sy-lock: var(--fb-indigo);
+  --sy-drift: var(--fb-ochre);
+  --sy-out: var(--fb-brick);
+  --sy-out-ink: var(--fb-paper);
+  --sy-mint: var(--fb-indigo);
+  --sy-band: rgba(56, 62, 117, 0.08);
+  --sy-band-edge: rgba(56, 62, 117, 0.45);
+}
+.eu-shell[data-theme="fogbus"] .eu-sync-ro-v b { font-weight: 700; }
+
+/* gauges */
+.eu-shell[data-theme="fogbus"] .eu-mtr {
+  --mtr-mint: var(--fb-indigo);
+  --mtr-amber: var(--fb-ochre);
+  --mtr-red: var(--fb-brick);
+  --mtr-grey: var(--fb-peri);
+}
+
+/* uptime clock: a Bismut Dark plate with cream digits */
+.eu-shell[data-theme="fogbus"] .eu-countdown-chassis {
+  --cd-col: var(--fb-paper);
+  --cd-dim: var(--fb-peri);
+  --cd-beam: linear-gradient(90deg, var(--fb-peri), var(--fb-indigo));
+  border-color: var(--fb-dark);
+  background: var(--fb-dark);
+}
+
+/* brand marks */
+.fb-sigil {
+  display: inline-block;
+  background-color: currentColor;
+  -webkit-mask: url("../../../assets/sigil.png") center / contain no-repeat;
+  mask: url("../../../assets/sigil.png") center / contain no-repeat;
+  -webkit-mask-mode: luminance;
+  mask-mode: luminance;
+}
+.fb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  padding: 10px 20px 14px;
+  border-top: 1px solid var(--eu-border-soft);
+  color: var(--eu-muted);
+  font: 400 11px/1.4 var(--eva-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fb-footer b { color: var(--eu-ink); font-weight: 700; }
