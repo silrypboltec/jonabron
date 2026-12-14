@@ -64,7 +64,9 @@ test('copies key files privately', () => {
 
 test('builds sovbus arguments', () => {
   assert.deepStrictEqual(u.jumpstartArgs(8080, '~nolrus-binzod', '/k/a.key'),
-    ['--http-port', '8080', '-w', '~nolrus-binzod', '-k', '/k/a.key']);
+    ['--http-port', '8080', '--ames-port', '34343', '-w', '~nolrus-binzod', '-k', '/k/a.key']);
+  assert.deepStrictEqual(u.jumpstartArgs(8081, '~nolrus-binzod', '/k/a.key', 40000).slice(0, 4),
+    ['--http-port', '8081', '--ames-port', '40000']);
   assert.deepStrictEqual(u.bootArgs(8080, '/s/zod'),
     ['--http-port', '8080', '--ames-port', '34343', '--loom', '33', '--snap-time', '25', '/s/zod']);
   assert.deepStrictEqual(u.bootArgs(8081, '/s/zod', 40000).slice(0, 4), ['--http-port', '8081', '--ames-port', '40000']);

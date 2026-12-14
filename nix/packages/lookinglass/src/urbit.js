@@ -217,10 +217,10 @@ function installKey(source, d = dirs()) {
 }
 
 // Ships run on a pseudo-terminal (see launchTerminal), so no -t.
-const jumpstartArgs = (port, name, keyFile) =>
-  ['--http-port', String(port), '-w', name, '-k', keyFile];
-
 const DEFAULT_AMES_PORT = 34343;
+
+const jumpstartArgs = (port, name, keyFile, ames = DEFAULT_AMES_PORT) =>
+  ['--http-port', String(port), '--ames-port', String(ames), '-w', name, '-k', keyFile];
 
 const bootArgs = (port, pier, ames = DEFAULT_AMES_PORT) =>
   ['--http-port', String(port), '--ames-port', String(ames), '--loom', '33', '--snap-time', '25', pier];

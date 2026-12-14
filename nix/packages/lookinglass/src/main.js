@@ -4,10 +4,13 @@ const os = require('node:os');
 const path = require('node:path');
 const nodeNet = require('node:net');
 const { spawn } = require('node:child_process');
+const http = require('node:http');
+const https = require('node:https');
 const { parseApps, classify, isLocalUrl, isLoginUrl, withOrigin, toLocal, isFallback } = require('./apps');
 const config = require('./config');
 const urbit = require('./urbit');
 const unchained = require('./unchained');
+const service = require('./service');
 
 const listFile = process.env.LOOKINGLASS_APPS || path.join(urbit.dirs().root, 'deskns.md');
 // First-run contents of the list.
@@ -31,6 +34,7 @@ Usage:
   lookinglass <app>...               Open these apps in their own windows
   lookinglass --unchained <app>...   Open unchained apps on their own, in the background
   lookinglass --unchained            Stop the unchained session's ship and exit lookinglass
+  lookinglass --service              Serve the dashboard at http://localhost:9956/ instead of opening windows
   lookinglass --check                Print the status of every app and exit
   lookinglass --help, -h             Show this help
 
@@ -40,6 +44,11 @@ Unchained apps:
   lookinglass keeps running in the system tray. If no ship is running or you are
   not logged in, the main window opens first and closes once you are.
 
+Service:
+  "lookinglass --service" has no windows: it hosts the same dashboard as a web page, with
+  the apps embedded beside a sidebar. It refuses to start if port 9956 is taken, and no
+  ship may be started on that port meanwhile. Stop it with "Stop Dashboard" or Ctrl+C.
+
 Files, in ~/.lookinglass:
   deskns.md             your app list
   unchained/<app>.md    one per unchained app
@@ -48,8 +57,10 @@ Files, in ~/.lookinglass:
 const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('-'));
 const checkOnly = process.argv.includes('--check');
 const unchainedMode = process.argv.includes('--unchained');
+const serviceMode = process.argv.includes('--service');
 const ROOT = urbit.dirs().root;
 const windows = new Map(); // app name -> BrowserWindow
+let dashboard = null; // the web server while running as a service
 let launcher = null;
 
 // The chosen port is remembered for `lookinglass <name>` and --check.
@@ -111,7 +122,32 @@ function loadApps() {
 const stealthFile = () => path.join(app.getPath('userData'), 'stealth');
 const isStealth = () => fs.existsSync(stealthFile());
 
+// Service mode: the user logs in with their browser, not with Electron's session, so
+// probes carry the browser's ship cookies (never to a remote ship or another host).
+function probeWithCookie(url, cookie, first = url, hops = 0) {
+  return new Promise((resolve) => {
+    const lib = url.startsWith('https:') ? https : http;
+    const sameHost = new URL(url).origin === new URL(first).origin;
+    const request = lib.get(url, { headers: sameHost && cookie ? { cookie } : {}, timeout: TIMEOUT_MS }, (res) => {
+      res.resume();
+      const code = res.statusCode;
+      if (code >= 300 && code < 400 && res.headers.location) {
+        const next = new URL(res.headers.location, url).href;
+        if (isLoginUrl(next)) return resolve({ state: 'login', code });
+        if (isFallback(first, next)) return resolve({ state: 'missing', code });
+        if (hops >= 5) return resolve({ state: 'error', code });
+        return resolve(probeWithCookie(next, cookie, first, hops + 1));
+      }
+      resolve({ state: classify(code), code });
+    });
+    request.on('timeout', () => { request.destroy(); resolve({ state: 'offline' }); });
+    request.on('error', () => resolve({ state: 'offline' }));
+  });
+}
+
 function probe(url) {
+  const web = service.requestContext.getStore();
+  if (web) return probeWithCookie(url, getRemote() ? '' : service.shipCookie(web.cookie));
   return new Promise((resolve) => {
     const request = net.request({
       url,
@@ -323,14 +359,24 @@ async function launchUnchained(names) {
 const openLogin = () => openApp({ name: 'login', url: `${getOrigin()}/~/login` }, { stealth: false });
 
 // Errors travel as { error } so the page can show the message as written.
-const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...a) => {
-  try { return await fn(...a); } catch (err) { return { error: err.message }; }
-});
+// Each call is reachable from the Electron window (IPC) and, in service mode, from the web page (HTTP).
+const handlers = new Map();
+const handle = (channel, fn) => {
+  const wrapped = async (...a) => {
+    try { return await fn(...a); } catch (err) { return { error: err.message }; }
+  };
+  handlers.set(channel, wrapped);
+  ipcMain.handle(channel, (_e, ...a) => wrapped(...a));
+};
+const viaWeb = () => !!service.requestContext.getStore();
 
 let starting = null; // { child, log, port, error } while a ship is booting
 
 async function startShip(args, name, port, ames = urbit.DEFAULT_AMES_PORT) {
   if (starting && !starting.error) throw new Error('A ship is already starting.');
+  if (dashboard && port === service.SERVICE_PORT) {
+    throw new Error(`Port ${port} is used by the lookinglass dashboard. Pick another port for the ship.`);
+  }
   if (await urbit.portInUse(port)) {
     throw new Error(`Port ${port} is already in use. Use Attach, or shut that ship down first.`);
   }
@@ -375,15 +421,34 @@ handle('ship:detach', () => {
   return { ok: true };
 });
 
-handle('ship:jumpstart', async (name, keySource) => {
+// Writes an uploaded key to a private temporary file (installKey copies it from there).
+function webKeyFile({ filename, content }) {
+  const base = path.basename(String(filename || ''));
+  if (path.extname(base) !== '.key' || typeof content !== 'string' || content.length > 64 * 1024) {
+    throw new Error('Choose a .key file.');
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lookinglass-key-'));
+  const file = path.join(dir, base);
+  fs.writeFileSync(file, content, { mode: 0o600 });
+  return file;
+}
+
+handle('ship:jumpstart', async (name, keySource, text, amesText) => {
   if (!urbit.isPlanetName(name)) throw new Error('Planet name must look like ~nolrus-binzod.');
+  if (viaWeb()) { // the page sends the key's text; a path is only ever trusted from Electron
+    if (!keySource || typeof keySource !== 'object') throw new Error('Choose a .key file.');
+    keySource = webKeyFile(keySource);
+  }
   if (!keySource) throw new Error('Choose a .key file.');
+  const port = text ? urbit.parsePort(text) : LAUNCH_PORT;
+  const ames = amesText ? urbit.parsePort(amesText) : urbit.DEFAULT_AMES_PORT;
+  if (!port || !ames) throw new Error('Enter a port number between 1 and 65535.');
   const d = urbit.ensureDirs();
   if (fs.existsSync(path.join(d.ships, name.slice(1)))) {
     throw new Error(`${name} already has a pier. Use Boot instead.`);
   }
   const key = urbit.installKey(keySource, d);
-  return startShip(urbit.jumpstartArgs(LAUNCH_PORT, name, key), name.slice(1), LAUNCH_PORT);
+  return startShip(urbit.jumpstartArgs(port, name, key, ames), name.slice(1), port, ames);
 });
 
 handle('ship:boot', (name, text, amesText) => {
@@ -420,26 +485,33 @@ function closeTerm() {
   term = null;
 }
 
+const sendTerm = (data) => {
+  launcher?.webContents.send('term:data', data);
+  dashboard?.publish(data);
+};
+
 handle('term:open', (ship) => {
   const pier = String(ship).replace(/^~/, '');
   if (!urbit.listPiers().includes(pier)) throw new Error(`No pier named ${pier}.`);
   closeTerm();
+  dashboard?.resetBacklog();
   return new Promise((resolve) => {
     const conn = nodeNet.connect(urbit.termSocket(ROOT, pier));
     conn.once('connect', () => { term = conn; resolve({ ok: true }); });
     conn.once('error', () => resolve({
       error: `${ship} has no embedded terminal: it was started headless or outside lookinglass. Shut it down and Boot it again from lookinglass.`,
     }));
-    conn.on('data', (data) => launcher?.webContents.send('term:data', data));
+    conn.on('data', sendTerm);
     conn.on('close', () => {
       if (term !== conn) return;
       term = null;
-      launcher?.webContents.send('term:data', Buffer.from('\r\n[terminal closed]\r\n'));
+      sendTerm(Buffer.from('\r\n[terminal closed]\r\n'));
     });
   });
 });
 handle('term:close', closeTerm);
 ipcMain.on('term:input', (_e, data) => term?.write(data));
+handlers.set('term:input', (data) => { term?.write(typeof data === 'string' ? data : ''); });
 
 handle('apps:unchain', (name, url) => {
   unchained.unchain(ROOT, { name, url: toLocal(url, getPort()) }); // stored in localhost form
@@ -454,14 +526,16 @@ handle('ship:shutdown', async () => {
   const port = getPort();
   const ship = await urbit.probeUrbit(port);
   if (!ship) throw new Error(`No Urbit is running on port ${port}.`);
-  const { response } = await dialog.showMessageBox(launcher, {
-    type: 'warning',
-    buttons: ['Cancel', 'Shutdown'],
-    defaultId: 0,
-    cancelId: 0,
-    message: `Shut down ${ship} on port ${port}?`,
-  });
-  if (response !== 1) return { cancelled: true };
+  if (!viaWeb()) { // the web page asks for confirmation itself
+    const { response } = await dialog.showMessageBox(launcher, {
+      type: 'warning',
+      buttons: ['Cancel', 'Shutdown'],
+      defaultId: 0,
+      cancelId: 0,
+      message: `Shut down ${ship} on port ${port}?`,
+    });
+    if (response !== 1) return { cancelled: true };
+  }
   await urbit.shutdown(port);
   leaveUnchained();
   for (const win of windows.values()) win.close();
@@ -495,17 +569,26 @@ handle('stealth:set', (on) => {
   return { on };
 });
 
-ipcMain.handle('apps:check', async () => {
+async function checkApps() {
   try {
     const [ship, apps] = await Promise.all([probeShip(), checkAll(loadApps())]);
     return { file: listFile, port: getPort(), origin: getOrigin(), remote: !!getRemote(), ship, apps };
   } catch (err) {
     return { file: listFile, apps: [], error: err.message };
   }
-});
+}
+handlers.set('apps:check', checkApps);
+ipcMain.handle('apps:check', () => checkApps());
 ipcMain.handle('apps:open', (_e, name) => {
   const found = loadApps().find((a) => a.name === name);
   if (found) openApp(found);
+});
+
+// Service mode only: stop serving the dashboard (ships keep running).
+handle('service:stop', () => {
+  if (!dashboard) throw new Error('Not running as a service.');
+  setTimeout(() => { dashboard.close(); app.quit(); }, 200); // lets this reply go out first
+  return { ok: true };
 });
 
 // Re-run as a detached process, so closing the terminal or pressing Ctrl+C
@@ -545,11 +628,13 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   app.exit(1);
 } else if (unchainedMode && !process.env.LOOKINGLASS_BACKGROUND) {
   runInBackground();
+} else if (serviceMode) {
+  runService();
 } else if (!app.requestSingleInstanceLock({ args, unchained: unchainedMode })) {
   app.quit();
 } else {
   const run = (data) => (data.unchained ? launchUnchained(data.args) : openRequested(data.args));
-  app.on('second-instance', (_e, _argv, _cwd, data) => (data.quit ? app.quit() : run(data)));
+  app.on('second-instance', (_e, _argv, _cwd, data) => (data.quit ? app.quit() : data.service ? null : run(data)));
   app.on('web-contents-created', (_e, contents) => {
     handleLinks(contents);
     contents.on('dom-ready', () => contents.insertCSS(HIDE_SCROLLBARS));
@@ -569,6 +654,27 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
     ]));
     run({ args, unchained: unchainedMode });
   });
+}
+
+// `lookinglass --service`: no windows, just the dashboard on a local port.
+async function runService() {
+  const port = service.SERVICE_PORT;
+  const fail = (message) => { console.error(message); app.exit(1); };
+  if (await urbit.portInUse(port)) return fail(`Port ${port} is already in use. Free it, then run lookinglass --service again.`);
+  if (!app.requestSingleInstanceLock({ args: [], unchained: false, service: true })) {
+    return fail('lookinglass is already running. Quit it, then run lookinglass --service again.');
+  }
+  app.on('second-instance', () => console.error('lookinglass is running as a service; use the dashboard.'));
+  dashboard = service.createService({ port, dist: path.join(__dirname, '../dist'), handlers });
+  try {
+    await dashboard.listen();
+  } catch (err) {
+    dashboard = null;
+    return fail(err.code === 'EADDRINUSE'
+      ? `Port ${port} is already in use. Free it, then run lookinglass --service again.`
+      : `Cannot serve the dashboard: ${err.message}`);
+  }
+  console.log(`lookinglass dashboard: http://localhost:${port}/  (Stop Dashboard or Ctrl+C to stop)`);
 }
 
 // `lookinglass --unchained` on its own: stop the ship and any running lookinglass.

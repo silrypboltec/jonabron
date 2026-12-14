@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('lookinglass', {
   unchain: (name, url) => ipcRenderer.invoke('apps:unchain', name, url),
   pending: () => ipcRenderer.invoke('unchained:pending'),
   attach: (port) => ipcRenderer.invoke('ship:attach', port),
-  jumpstart: (name, file) => ipcRenderer.invoke('ship:jumpstart', name, file ? webUtils.getPathForFile(file) : ''),
+  jumpstart: (name, file, port, ames) => ipcRenderer.invoke('ship:jumpstart', name, file ? webUtils.getPathForFile(file) : '', port, ames),
   boot: (name, port, ames) => ipcRenderer.invoke('ship:boot', name, port, ames),
   running: () => ipcRenderer.invoke('ship:running'),
   piers: () => ipcRenderer.invoke('ship:piers'),
