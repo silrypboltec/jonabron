@@ -46,4 +46,16 @@ function removeApp(file, { name, url }) {
   save(file, lines.join('\n'));
 }
 
-module.exports = { ensureConfig, isAppName, appUrl, addApp, removeApp };
+// Colour mode (~/.lookinglass/colors.md): "dark" or "light"; anything else, or no file, is light.
+function readColors(file) {
+  try { return fs.readFileSync(file, 'utf8').trim().toLowerCase() === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+}
+
+function writeColors(file, mode) {
+  if (mode !== 'dark' && mode !== 'light') throw new Error('Colors must be "dark" or "light".');
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `${mode}\n`);
+  return mode;
+}
+
+module.exports = { readColors, writeColors, ensureConfig, isAppName, appUrl, addApp, removeApp };

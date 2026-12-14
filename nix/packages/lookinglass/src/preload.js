@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('lookinglass', {
   open: (name) => ipcRenderer.invoke('apps:open', name),
   add: (name, path) => ipcRenderer.invoke('apps:add', name, path),
   remove: (name, url) => ipcRenderer.invoke('apps:remove', name, url),
+  getColors: () => ipcRenderer.invoke('colors:get'),
+  setColors: (mode) => ipcRenderer.invoke('colors:set', mode),
   getStealth: () => ipcRenderer.invoke('stealth:get'),
   setStealth: (on) => ipcRenderer.invoke('stealth:set', on),
   unchain: (name, url) => ipcRenderer.invoke('apps:unchain', name, url),

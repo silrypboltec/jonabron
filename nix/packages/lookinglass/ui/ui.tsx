@@ -39,10 +39,16 @@ export const Sigil = ({ className = '' }: { className?: string }) => (
   <span role="img" aria-label="~fogbus-bismut sigil" className={`fb-sigil ${className}`} />
 );
 
-export const Footer = () => (
+export const Footer = ({ dark, onToggle }: { dark: boolean; onToggle: () => void }) => (
   <footer className="fb-footer">
     <span>© 2026 <b>Fogbus Bismut Corporation</b></span>
     <span>~fogbus-bismut</span>
     <span>A brighter tomorrow, together.</span>
+    <label className="flex cursor-pointer items-center gap-2" title="Dark mode">
+      <span>Dark</span>
+      <button type="button" role="switch" aria-checked={dark} aria-label="Dark mode" className="eu-switch" onClick={onToggle}>
+        <span className="eu-switch-thumb" />
+      </button>
+    </label>
   </footer>
 );

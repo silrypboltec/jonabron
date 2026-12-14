@@ -40,6 +40,7 @@ export function App() {
   const [remotes, setRemotes] = useState<Remote[]>([]); // addresses of hosted ships attached before
   const [termShip, setTermShip] = useState('');
   const [stealth, setStealth] = useState(false);
+  const [mode, setMode] = useState<'light' | 'dark'>('light'); // saved in ~/.lookinglass/colors.md
   const [shuttingDown, setShuttingDown] = useState(false);
   const [start, setStart] = useState({ title: 'Starting ship…', output: '', error: '' });
   const polling = useRef(false);
@@ -69,6 +70,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    lg.getColors().then((r: { mode?: 'light' | 'dark' }) => r.mode && setMode(r.mode));
     lg.getStealth().then(({ on }: { on: boolean }) => setStealth(on));
     window.addEventListener('focus', refresh); // picks up a fresh login or an edited list
     const id = setInterval(refresh, 30000);
@@ -98,6 +100,11 @@ export function App() {
     polling.current = false;
   }
 
+  const toggleMode = () => {
+    const next = mode === 'dark' ? 'light' : 'dark';
+    setMode(next);
+    lg.setColors(next).then((r: { mode?: 'light' | 'dark'; error?: string }) => { if (r.error) setMode(mode); });
+  };
   const openMenu = () => { setCanReturn(true); go('menu'); };
   const leave = () => { setCanReturn(false); go('menu'); };
 
@@ -110,7 +117,7 @@ export function App() {
   }
 
   return (
-    <EvaShell theme="fogbus">
+    <EvaShell theme="fogbus" mode={mode}>
       {/* The frame: an outline around the very edge of the window, on every screen. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[200] border-2 border-(--eu-accent)" />
       <main className="flex-1 p-5">
@@ -128,7 +135,7 @@ export function App() {
           />
         )}
       </main>
-      <Footer />
+      <Footer dark={mode === 'dark'} onToggle={toggleMode} />
     </EvaShell>
   );
 }

@@ -62,3 +62,18 @@ test('validates names and paths', () => {
   assert.strictEqual(c.appUrl('@evil.com/x', 8080), 'http://localhost:8080/@evil.com/x');
   for (const bad of ['', '/', 'http://evil.com', '/a b', '/a|b', '/a-->']) assert.strictEqual(c.appUrl(bad, 8080), null, bad);
 });
+
+test('colors: light by default, round-trips dark, rejects other values', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lg-colors-'));
+  const file = path.join(dir, 'sub', 'colors.md');
+  assert.strictEqual(c.readColors(file), 'light');
+  c.writeColors(file, 'dark');
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), 'dark\n');
+  assert.strictEqual(c.readColors(file), 'dark');
+  fs.writeFileSync(file, 'Dark \n');
+  assert.strictEqual(c.readColors(file), 'dark');
+  fs.writeFileSync(file, 'purple');
+  assert.strictEqual(c.readColors(file), 'light');
+  assert.throws(() => c.writeColors(file, 'purple'));
+  fs.rmSync(dir, { recursive: true });
+});

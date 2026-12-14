@@ -560,6 +560,10 @@ handle('apps:remove', (name, url) => {
   return { ok: true };
 });
 
+const colorsFile = () => path.join(ROOT, 'colors.md');
+handle('colors:get', () => ({ mode: config.readColors(colorsFile()) }));
+handle('colors:set', (mode) => ({ mode: config.writeColors(colorsFile(), mode) }));
+
 handle('stealth:get', () => ({ on: isStealth() }));
 handle('stealth:set', (on) => {
   if (on) {

@@ -14,11 +14,14 @@ import "./styles";
  */
 export function EvaShell({
   theme = "original",
+  mode,
   postProcessing = true,
   className,
   children,
 }: {
   theme?: EvaTheme;
+  /** fogbus theme only: "dark" switches to the brand's dark palette */
+  mode?: "light" | "dark";
   postProcessing?: boolean;
   className?: string;
   children: ReactNode;
@@ -29,6 +32,7 @@ export function EvaShell({
         className={className ? `eu-shell ${className}` : "eu-shell"}
         data-theme={theme === "original" ? "amber" : theme}
         data-fui={theme === "original" || theme === "fogbus" ? undefined : ""}
+        data-mode={mode}
         data-halation={!postProcessing || theme === "mono" || theme === "fogbus" ? "off" : "on"}
       >
         <EvaThemeProvider value={theme}>

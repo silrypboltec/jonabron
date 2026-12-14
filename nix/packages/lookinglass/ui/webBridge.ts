@@ -30,6 +30,8 @@ if (!w.lookinglass) {
     },
     add: to('apps:add'),
     remove: to('apps:remove'),
+    getColors: to('colors:get'),
+    setColors: to('colors:set'),
     getStealth: to('stealth:get'),
     setStealth: to('stealth:set'),
     unchain: to('apps:unchain'),
