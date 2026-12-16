@@ -1,0 +1,19 @@
+;; AKUTEN 1
+;; Example for variables, arrays and functions in Akuma Tenshi (AKUTEN)
+# Grocery list @example
+- [ ] Apples (!:=applePrice=5=:!)
+- [ ] Flour (!:=flourPrice=2=:!)
+
+!:.allPrices=applePrice,flourPrice.:!
+
+;; calculateResult: the shell function adds the two prices.
+!:< calculateResult:sh
+  fullPrice=$(( applePrice + flourPrice ))
+  fullPriceFromArray=$(( ${allPrices[0]} + ${allPrices[1]} ))
+  echo "${fullPrice}"
+  # To return the other variable instead: echo "${fullPriceFromArray}"
+>:!
+
+The apples cost !:=applePrice=:!, all prices: !:=allPrices=:!.
+The full combined price is !:=calculateResult=:!.
+An unknown name shows !:=nothingHere=:!.

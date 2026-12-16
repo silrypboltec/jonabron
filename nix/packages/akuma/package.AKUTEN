@@ -1,0 +1,22 @@
+;; AKUTEN 1
+;; Akuma, written in AKUTEN. default.nix turns this into a derivation with mkAkuten.nix.
+!:=pname=Akuma=:!
+!:=version=0.5.1=:!
+!:=src=./files=:!
+!:=dontBuild=true=:!
+!:=meta.description=悪魔: File Archetype for Tenshi=:!
+!:.buildInputs=python3.:!
+
+!:< installPhase:sh
+  install -Dm755 akuten $out/bin/akuten
+  install -Dm644 akuten.xml $out/share/mime/packages/akuten.xml
+  install -Dm644 akuma.svg $out/share/icons/hicolor/scalable/mimetypes/text-x-akuten.svg
+  install -Dm644 akuten-mode.el $out/share/emacs/site-lisp/akuten-mode.el
+  install -Dm644 akuten-mode-autoloads.el $out/share/emacs/site-lisp/akuten-mode-autoloads.el
+  install -Dm644 template.AKUTEN "$out/share/templates/.source/Untitled.AKUTEN"
+  install -Dm644 akuma-tenshi.desktop "$out/share/templates/akuma-tenshi.desktop"
+  install -Dm644 README.AKUTEN $out/share/doc/akuma/README.AKUTEN
+  install -Dm644 Notes.AKUTEN $out/share/doc/akuma/examples/Notes.AKUTEN
+  install -Dm644 Groceries.AKUTEN $out/share/doc/akuma/examples/Groceries.AKUTEN
+  install -Dm644 akuma.svg $out/share/doc/akuma/examples/akuma.svg
+>:!

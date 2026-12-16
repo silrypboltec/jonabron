@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-akuten">
+    <comment>Akuma Tenshi</comment>
+    <comment xml:lang="ja">悪魔 天使</comment>
+    <sub-class-of type="text/plain"/>
+    <icon name="text-x-akuten"/>
+    <generic-icon name="text-x-generic"/>
+    <glob pattern="*.AKUTEN"/>
+    <magic priority="50">
+      <match type="string" value=";; AKUTEN" offset="0"/>
+    </magic>
+  </mime-type>
+</mime-info>

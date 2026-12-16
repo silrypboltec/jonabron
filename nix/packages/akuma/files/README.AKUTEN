@@ -1,0 +1,102 @@
+;; AKUTEN 1
+# Akuma / .AKUTEN (Akuma Tenshi)
+
+A plain-text document type for Tenshi. UTF-8, LF line endings, any filename:
+Notes.AKUTEN, groceryList.AKUTEN, KERNEL.AKUTEN. The extension is case-insensitive.
+
+## Syntax
+Every rule is line-based or inline, so any text editor can read a file with no tooling.
+
+- `;; text`          comment. Ignored by readers.
+- `# text`           heading. More `#` means a deeper level (up to 6).
+- `- text`           list item. Indent two spaces per nesting level.
+- `- [ ] text`       open task.
+- `- [x] text`       done task.
+- `@word`            tag, anywhere in a line. Letters, digits, `-` and `_`.
+- `[text](target)`   link. Target is a URL or a file path.
+- `https://...`      a bare URL is a link too.
+- `![alt](target)`   image, inline. Target is a file path or a URL.
+- a fenced block     code. A line of three backticks, optional language, code lines, closing three backticks.
+- everything else    plain prose.
+
+Inside a code block, a comment line, a function body or a `backtick span` nothing else is interpreted.
+
+## Variables, arrays and functions
+Names are letters, digits and `_`, and cannot start with a digit. Everything lives in one document-wide
+namespace. A definition can be anywhere, before or after its use. A later definition replaces an earlier one.
+
+- Variable: `!:=name=value=:!` defines it and shows its value where it stands.
+- Array: `!:.name=var1,var2.:!` collects variables into a list. It shows nothing.
+- Function: a line `!:< name:lang`, then code lines, then a line `>:!`.
+  `lang` is the interpreter: `sh` and `bash` run in bash, `python` runs python3,
+  and any other name runs that program with the code on its standard input.
+- Reference: `!:=name=:!` shows the variable's value, the array's items joined with ", ",
+  or the output of the function. An unknown name, a missing array item or a failed function shows `Error`.
+
+Functions see every variable as an environment variable of the same name.
+In sh and bash, arrays are real arrays (`${name[0]}`). In other languages an array is one
+environment variable with its items on separate lines. A function that does not exit with 0 shows `Error`.
+
+A function definition is hidden when rendered. Only its references show output.
+
+Example (see Groceries.AKUTEN for a full one):
+
+```
+- [ ] Apples (!:=applePrice=5=:!)
+- [ ] Flour (!:=flourPrice=2=:!)
+!:.allPrices=applePrice,flourPrice.:!
+!:< total:sh
+  echo $(( applePrice + flourPrice ))
+>:!
+The total is !:=total=:!.
+```
+
+### Command line
+`akuten FILE` prints the rendered text (same result as C-c C-r in Emacs). `-` or no file reads stdin.
+Functions are not run unless you pass `--run`.
+In a terminal it also draws local images (`![alt](path)`) under their line, using chafa, which picks
+kitty, iTerm2, sixel or plain blocks to match your terminal, or kitty's `kitten icat`. Force it with
+`--images`, turn it off with `--no-images`. It is off when output is piped. chafa must be on your PATH. `akuten --run Groceries.AKUTEN`.
+
+### Nix packages
+`akuten --json FILE` prints variables, arrays and sh functions as JSON without running anything.
+mkAkuten.nix (next to default.nix) turns that into a derivation: variables become attributes
+(dotted names nest, like `meta.description`), arrays of buildInputs-style names become nixpkgs lists,
+sh functions become phases, and `src=./dir` is relative to the file. See package.AKUTEN.
+
+### Safety
+Functions run arbitrary commands. Nothing runs when a file is opened.
+Emacs runs a function only when you render (C-c C-r), and asks before each one.
+The command line runs functions only with --run.
+Never render a file from a source you do not trust.
+
+Example code block:
+
+```nix
+{ pkgs }: pkgs.hello
+```
+
+## Images
+Relative paths are resolved from the folder of the file.
+In Emacs, akuten-mode shows local images inline, under the line that holds them.
+Remote image URLs stay links: they are not downloaded. The alt text is the fallback.
+
+![Akuma](akuma.svg)
+
+## Header
+The first line may be `;; AKUTEN 1`. It marks the file as AKUTEN version 1
+and lets tools detect the type without the extension. It is optional.
+
+## Install
+The package installs:
+- the MIME type text/x-akuten, named "Akuma Tenshi", with an icon, for file managers.
+- an Emacs major mode (akuten-mode) that highlights, follows links and shows images.
+- a "New file > Akuma Tenshi" template entry (KDE and file managers that read share/templates).
+- this document and an example under share/doc/akuma.
+
+## Emacs keys
+- `C-c C-o`  open the link at point (URLs in the browser, paths in Emacs).
+- `C-c C-i`  show or hide inline images.
+- `C-c C-r`  render variables, arrays and function output in place, or show the source again.
+             Edit the source, then press it twice to refresh.
+- mouse-2    open the link under the click.

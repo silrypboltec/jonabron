@@ -1,0 +1,16 @@
+;; AKUTEN 1
+# Notes @example
+
+## Today
+- [x] Install Akuma
+- [ ] Write the kernel notes @kernel
+  - boot sequence
+  - memory map
+
+See [the Nix site](https://nixos.org) or https://emacs.org for more.
+
+![Akuma logo](akuma.svg)
+
+```sh
+nix build .#akuma
+```

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""akuten: render an .AKUTEN file (variables, arrays, functions) to plain text.
+
+Functions run arbitrary commands, so they only run with --run.
+"""
+import argparse, json, os, re, shutil, subprocess, sys
+
+NAME = r"[A-Za-z_][A-Za-z0-9_.]*"
+TOKEN = re.compile(r"(`[^`\n]+`)|!:=(%s)=:!|!:=(%s)=([^\n]*?)=:!|!:\.(%s)=([^\n]*?)\.:!" % (NAME, NAME, NAME))
+FN_OPEN = re.compile(r"!:<[ \t]*(%s):([A-Za-z0-9_+.-]+)[ \t]*$" % NAME)
+FN_CLOSE = re.compile(r"[ \t]*>:![ \t]*$")
+COMMENT = re.compile(r"[ \t]*;;")
+
+
+def sq(s):
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def parse(text):
+    lines = text.split("\n")
+    vars_, arrays, fns, out = {}, {}, {}, []
+    fence, i = False, 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("```"):
+            fence = not fence
+            out.append([line])
+        elif fence or COMMENT.match(line):
+            out.append([line])
+        else:
+            m = FN_OPEN.match(line)
+            j = i + 1
+            if m:
+                while j < len(lines) and not FN_CLOSE.match(lines[j]):
+                    j += 1
+            if m and j < len(lines):
+                body = "\n".join(lines[i + 1:j]) + ("\n" if j > i + 1 else "")
+                fns[m[1]] = (m[2], body)
+                i = j
+            else:
+                parts, pos, arr_seen = [], 0, False
+                for t in TOKEN.finditer(line):
+                    parts.append(line[pos:t.start()])
+                    pos = t.end()
+                    if t[1]:
+                        parts.append(t[1])
+                    elif t[2]:
+                        parts.append(("ref", t[2]))
+                    elif t[3]:
+                        vars_[t[3]] = t[4]
+                        parts.append(t[4])
+                    else:
+                        arr_seen = True
+                        arrays[t[5]] = [x for x in re.split(r"[ \t]*,[ \t]*", t[6].strip()) if x]
+                        parts.append("")
+                parts.append(line[pos:])
+                if not (arr_seen and all(isinstance(q, str) and not q.strip() for q in parts)):
+                    out.append(parts)
+        i += 1
+    return vars_, arrays, fns, out
+
+
+def call(lang, body, vars_, arrays, run):
+    if not run:
+        return "⟨not run⟩"
+    cmd = {"sh": "bash", "bash": "bash", "python": "python3", "py": "python3"}.get(lang, lang)
+    env = dict(os.environ, **vars_, **{k: "\n".join(v) for k, v in arrays.items()})
+    prelude = ""
+    if cmd == "bash":
+        prelude = "".join("%s=(%s)\n" % (k, " ".join(sq(x) for x in v)) for k, v in arrays.items())
+    argv = (["timeout", "10"] if shutil.which("timeout") else []) + [cmd, "-"]
+    try:
+        r = subprocess.run(argv, input=prelude + body, text=True, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return "Error"
+    return r.stdout.rstrip() if r.returncode == 0 else "Error"
+
+
+def render(text, run=False):
+    vars_, arrays, fns, out = parse(text)
+    good = {}
+    for k, names in arrays.items():
+        if all(n in vars_ for n in names):
+            good[k] = [vars_[n] for n in names]
+    cache = {}
+
+    def value(name):
+        if name in vars_:
+            return vars_[name]
+        if name in arrays:
+            return ", ".join(good[name]) if name in good else "Error"
+        if name in fns:
+            if name not in cache:
+                cache[name] = call(*fns[name], vars_, good, run)
+            return cache[name]
+        return "Error"
+
+    return "\n".join("".join(value(p[1]) if isinstance(p, tuple) else p for p in parts) for parts in out), bool(fns)
+
+
+IMG = re.compile(r"!\[([^\]\n]*)\]\(([^)\n]+)\)")
+
+
+def image_cmd(path):
+    cols, rows = shutil.get_terminal_size()
+    if shutil.which("chafa"):  # chafa picks kitty, iterm, sixel or text blocks by itself
+        return ["chafa", "-s", "%dx%d" % (cols, max(rows // 2, 10)), path]
+    if shutil.which("kitten") and os.environ.get("KITTY_WINDOW_ID"):
+        return ["kitten", "icat", "--align", "left", path]
+    return None
+
+
+def print_with_images(result, base):
+    fence = False
+    for line in result.split("\n"):
+        fence = fence != line.startswith("```")
+        shown = []
+
+        def sub(m):
+            path = os.path.join(base, m[2])
+            if fence or "://" in m[2] or not os.path.isfile(path) or not image_cmd(path):
+                return m[0]
+            shown.append(path)
+            return ""
+
+        text = IMG.sub(sub, line)
+        if text.strip() or not shown:
+            print(text)
+        sys.stdout.flush()
+        for p in shown:
+            subprocess.run(image_cmd(p))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Render an .AKUTEN file to plain text.")
+    ap.add_argument("file", nargs="?", default="-", help="file to render, or - for stdin")
+    ap.add_argument("--json", action="store_true",
+                    help="print variables, arrays and functions as JSON (never runs anything)")
+    ap.add_argument("--images", action=argparse.BooleanOptionalAction, default=None,
+                    help="draw local images in the terminal with chafa (or kitty's icat); default: on for a terminal")
+    ap.add_argument("--run", action="store_true",
+                    help="run functions (they can run any command: only for files you trust)")
+    a = ap.parse_args()
+    text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
+    if a.json:
+        v, arr, fns, _ = parse(text)
+        bad = [n for n, (lang, _b) in fns.items() if lang not in ("sh", "bash")]
+        if bad:
+            sys.exit("akuten: only sh/bash functions can become phases: " + ", ".join(bad))
+        json.dump({"vars": v, "arrays": arr, "fns": {n: {"body": b} for n, (_l, b) in fns.items()}}, sys.stdout)
+        return
+    result, has_fns = render(text, a.run)
+    if a.images is None:
+        a.images = sys.stdout.isatty()
+    if a.images:
+        base = os.path.dirname(os.path.abspath(a.file)) if a.file != "-" else os.getcwd()
+        print_with_images(result, base)
+    else:
+        sys.stdout.write(result)
+    if has_fns and not a.run:
+        print("akuten: functions were not run; use --run to run them", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

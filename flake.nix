@@ -14,6 +14,7 @@
       system = "x86_64-linux";
       inherit config;
     };
+    bmical = pkgs.callPackage ./nix/packages/bmical/default.nix { };
     grok-bots = pkgs.callPackage ./nix/packages/grok-bot/default.nix { };
     grok-bot = grok-bots.grok-bot;
     grok-bot-impure = grok-bots.grok-bot-impure;
@@ -56,11 +57,13 @@
     how2 = pkgs.callPackage ./nix/packages/how2/default.nix { };
     plowmob = pkgs.callPackage ./nix/packages/plowmob/default.nix { };
     pallas = pkgs.callPackage ./nix/packages/pallas/default.nix { };
+    akuma = pkgs.callPackage ./nix/packages/akuma/default.nix { };
     lookinglass = pkgs.callPackage ./nix/packages/lookinglass/default.nix { inherit pkgs sovbus; };
   in
   {
     packages.x86_64-linux = {
       grok-bot = grok-bot;
+      bmical = bmical;
       grok-bot-impure = grok-bot-impure;
       lookinglass = lookinglass;
       urbit-sigil = urbit-sigil;
@@ -68,6 +71,7 @@
       pallas = pallas;
       plowmob = plowmob;
       how2 = how2;
+      akuma = akuma;
       badwolf = badwolf;
       desktopancs = desktopancs;
       ratctl = ratctl;
@@ -314,6 +318,7 @@
       lookinglass = lookinglass;
       amiga-classic-red = amiga-classic-red;
       ratctl-udevrules = ratctl-udevrules;
+      bmical = bmical;
       talon = talon;
       grok-bot = grok-bot;
       grok-bot-impure = grok-bot-impure;

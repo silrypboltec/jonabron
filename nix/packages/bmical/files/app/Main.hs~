@@ -1,0 +1,15 @@
+module Main (main) where
+module BodyWeightCalculator (calculateWeight) where
+
+calculateWeight :: Double -> Double -> Double
+calculateWeight heightCm bmi =
+    let heightM = heightCm / 100.0
+        weightKg = bmi * (heightM ** 2)
+    in weightKg
+
+main :: IO ()
+main = do
+    let height = 175.0 -- Height in cm
+    let bmi = 22.0
+    let weight = calculateWeight height bmi
+    putStrLn $ "The weight is: " ++ show weight ++^[[B " kg"
