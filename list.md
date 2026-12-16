@@ -28,3 +28,4 @@
  - pybrowse: app: Browser Selection Utility for Opening URLs.
  - ratctl: app: RatCTL Utility for Managing Mad Catz R.A.T. Mice. (Includes UDev Rules)
  - urbit: app: A clean-slate OS and network for the 21st century.
+ - eromedownloader: app: Efficient downloader for Erome

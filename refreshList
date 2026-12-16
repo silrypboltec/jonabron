@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Add packages newly listed in flake.nix to list.md, then re-render list.png.
+
+Existing list.md lines are never touched (descriptions are hand-curated).
+Requires: nix, ImageMagick (magick). Usage: ./refreshList [--no-image]
+"""
+import json, re, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+LIST, PNG = ROOT / "list.md", ROOT / "list.png"
+FONT = "BlexMono-Nerd-Font-Mono"  # shortcut: hardcoded font, change if missing on this machine
+# Fonts, themes and aliases: in flake.nix but intentionally not in the list.
+IGNORE = {
+    "ratctl-udevrules", "sovbus", "urbit-sovbus", "dangerousjungle-grub-theme",
+    "milk-grub-theme", "xptheme", "winxp-icons", "cartographcf-font",
+    "gnutypewriter-font", "jonafonts", "hunimal", "diinki-aero",
+    "windows-vista-theme", "revista", "windows-xp-theme", "aeroshell-desktop",
+    "amiga-classic-red", "amigaos-retro-modern",
+}
+
+flake = (ROOT / "flake.nix").read_text()
+m = re.search(r"packages\.x86_64-linux\s*=\s*\{(.*?)\n    \};", flake, re.S)
+if not m:
+    sys.exit("could not find packages.x86_64-linux in flake.nix")
+in_flake = re.findall(r"^\s*([\w-]+)\s*=", m.group(1), re.M)
+
+lines = LIST.read_text().splitlines() if LIST.exists() else ["# Packages"]
+listed = {re.match(r"- ([\w-]+):", l.strip().lstrip(" ")).group(1)
+          for l in lines if re.match(r"\s*- [\w-]+:", l)}
+new = [n for n in in_flake if n not in listed and n not in IGNORE]
+
+def describe(name):
+    r = subprocess.run(
+        ["nix", "eval", "--raw", f".#packages.x86_64-linux.{name}.meta.description"],
+        cwd=ROOT, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "TODO: add description"
+
+if new:
+    if "# Packages" not in lines:
+        lines.append("# Packages")
+    # insert after the last line of the Packages section (end of file or next heading)
+    start = lines.index("# Packages") + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("#")), len(lines))
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    entries = [f" - {n}: app: {describe(n)}" for n in new]
+    lines[end:end] = entries
+    LIST.write_text("\n".join(lines) + "\n")
+    print("added:", ", ".join(new))
+else:
+    print("list.md up to date")
+
+if "--no-image" in sys.argv:
+    sys.exit()
+
+# Render list.md as a dark terminal-style image; "- " bullets in pink.
+cmd = ["magick", "-size", "1x1", "xc:#282c34"]
+text = [l for l in lines]
+pt, lh, pad, charw = 40, 54, 60, 24
+width = max(len(l) for l in text) * charw + 2 * pad
+height = len(text) * lh + 2 * pad
+draw = []
+for i, l in enumerate(text):
+    y = pad + (i + 1) * lh - 14
+    body = l.lstrip()
+    if body.startswith("- "):
+        x = pad + (len(l) - len(body)) * charw
+        draw += ["-fill", "#e06c9f", "-draw", f"text {x},{y} '-'",
+                 "-fill", "#abb2bf", "-draw",
+                 "text %d,%d '%s'" % (x + 2 * charw, y, body[2:].replace("\\", "\\\\").replace("'", "\\'"))]
+    elif body:
+        draw += ["-fill", "#abb2bf", "-draw",
+                 "text %d,%d '%s'" % (pad, y, body.replace("\\", "\\\\").replace("'", "\\'"))]
+subprocess.run(["magick", "-size", f"{width}x{height}", "xc:#282c34", "-font", FONT,
+                "-pointsize", str(pt), *draw, str(PNG)], check=True)
+print("wrote", PNG.name)
