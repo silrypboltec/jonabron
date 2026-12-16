@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>shijima-hypr</title>
+  <rect x="12" y="76" width="104" height="44" rx="6" fill="#6e4fe6" fill-opacity="0.14" stroke="#6e4fe6" stroke-width="5"/>
+  <line x1="12" y1="88" x2="116" y2="88" stroke="#6e4fe6" stroke-width="3"/>
+  <path d="M60 74 L57 98 M68 74 L71 98" stroke="#1f2328" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M60 74 L57 98 M68 74 L71 98" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <rect x="56" y="60" width="16" height="18" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+  <ellipse cx="64" cy="40" rx="30" ry="25" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+  <circle cx="53" cy="42" r="3.6" fill="#1f2328"/>
+  <circle cx="75" cy="42" r="3.6" fill="#1f2328"/>
+</svg>

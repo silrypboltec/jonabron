@@ -1,0 +1,30 @@
+#!/bin/sh
+# Starts shijima-hypr as its own Quickshell instance, or talks to it over IPC.
+#   shijima-hypr                     start (detached, one instance only)
+#   shijima-hypr ipc <function> ...  e.g. shijima-hypr ipc spawn Default
+#   shijima-hypr kill                stop it
+# Works from an installed prefix and from a build tree (build/ next to bin/).
+here=$(dirname "$(readlink -f "$0")")
+prefix=$(dirname "$here")
+if [ -d "$prefix/share/shijima-hypr/shell" ]; then
+	shell=$prefix/share/shijima-hypr/shell
+	qml=$prefix/lib/shijima-hypr/qml
+else
+	shell=$prefix/shell
+	qml=$prefix/build/qml
+fi
+
+case "$1" in
+ipc)
+	shift
+	exec qs ipc -p "$shell" call shijima "$@"
+	;;
+kill)
+	# qs kill reports success for a daemonized instance without ending it,
+	# so match the exact command line this script starts
+	exec pkill -x -f "qs -p $shell -n -d"
+	;;
+*)
+	QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" exec qs -p "$shell" -n -d "$@"
+	;;
+esac

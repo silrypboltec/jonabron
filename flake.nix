@@ -14,6 +14,7 @@
       system = "x86_64-linux";
       inherit config;
     };
+    shijima = pkgs.callPackage ./nix/packages/shijima/default.nix { };
     bmical = pkgs.callPackage ./nix/packages/bmical/default.nix { };
     grok-bots = pkgs.callPackage ./nix/packages/grok-bot/default.nix { };
     grok-bot = grok-bots.grok-bot;
@@ -63,6 +64,7 @@
   {
     packages.x86_64-linux = {
       grok-bot = grok-bot;
+      shijima = shijima;
       bmical = bmical;
       grok-bot-impure = grok-bot-impure;
       lookinglass = lookinglass;
@@ -109,6 +111,14 @@
       amigaos-retro-modern = amigaos-retro-modern;
     };
     apps.x86_64-linux = {
+      shijima = {
+        type = "app";
+        program = "${shijima}/bin/shijima";
+        meta = {
+          description = "Fixed Version of Shijima-QT for Wayland (NaitreHUD)";
+          mainProgram = "shijima";
+        };
+      };
       lookinglass = {
         type = "app";
         program = "${lookinglass}/bin/lookinglass";
@@ -337,6 +347,7 @@
       winxp-icons = winxp-icons;
       momoisay = momoisay;
       epdfinfo = epdfinfo;
+      shijima = shijima;
       cartographcf-font = cartographcf-font;
       osu-lazer-appimage = osu-lazer-appimage;
       gnutypewriter-font = gnutypewriter-font;

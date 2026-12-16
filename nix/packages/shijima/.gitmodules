@@ -1,0 +1,3 @@
+[submodule "external/libshijima"]
+	path = external/libshijima
+	url = https://github.com/pixelomer/libshijima.git

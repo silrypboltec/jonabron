@@ -1,6 +1,9 @@
 # Modules
  - urbit: service: Dynamic Service for using Urbit, Caddy, Cloudflare, and Tailscale.
 # Packages
+ - shijima: app: Fixed Version of Shijima-QT for Wayland (NaitreHUD).
+ - akuma: app: Akuma Tenshi AKUTEN Filetype and Renderer.
+ - bmical: app: Calculate Weight from Height and BMI.
  - lookinglass: app: Urbit Wrapper and Interface for the new Generation.
  - grok-bot: app: AI teammates that get work done.
  - grok-bot-impure: app: AI teammates that get work done. (Always dynamically the latest release version.)
